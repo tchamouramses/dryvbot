@@ -69,6 +69,7 @@ class OrderController extends Controller
 
         $order = Order::create($data);
         $order->load(['departureRoom', 'arrivalRoom']);
+        $order->refresh();
 
         OrderCreated::dispatch($order);
         $this->planner->plan();

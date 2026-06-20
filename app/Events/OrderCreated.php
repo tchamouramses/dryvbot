@@ -26,6 +26,7 @@ class OrderCreated implements ShouldBroadcastNow
     /** @return array<string, mixed> */
     public function broadcastWith(): array
     {
+        \Log::info("message", [$this->order]);
         return [
             'order' => [
                 'id' => $this->order->id,
