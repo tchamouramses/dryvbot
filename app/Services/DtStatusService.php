@@ -21,12 +21,16 @@ class DtStatusService
      * @param  array<string, mixed>  $payload
      * @return array<int, array{type: string, room: string}>
      */
-    public function handleStatusEvent(array $payload): array
+    public function handleStatusEvent(array $payload, string $process = 'dt:sync-local-socket'): array
     {
+        Log::debug('DT payload ignored because type is not status', [
+                'type' => $payload,
+                'process' => $process,
+            ]);
         if (($payload['type'] ?? null) !== 'status') {
             Log::debug('DT payload ignored because type is not status', [
                 'type' => $payload['type'] ?? null,
-                'process' => 'dt:sync-local-socket',
+                'process' => $process,
             ]);
 
             return [];
@@ -36,7 +40,7 @@ class DtStatusService
         if (! in_array($state, ['arrived', 'navigating', 'aborted', 'idle'], true)) {
             Log::debug('DT payload ignored because state is unsupported', [
                 'state' => $payload['state'] ?? null,
-                'process' => 'dt:sync-local-socket',
+                'process' => $process,
             ]);
 
             return [];
@@ -51,20 +55,20 @@ class DtStatusService
             'state' => $state,
             'target_room' => $targetRoom,
             'resolved_order_id' => $currentOrder?->id,
-            'process' => 'dt:sync-local-socket',
+            'process' => $process,
         ]);
 
         if ($state === 'navigating' && $currentOrder !== null) {
-            $this->markOrderInTransit($currentOrder);
+            $this->markOrderInTransit($currentOrder, $process);
         }
 
         if ($state === 'arrived' && $currentOrder !== null) {
-            $this->markOrderDelivered($currentOrder);
+            $this->markOrderDelivered($currentOrder, $process);
             $this->taskQueue->markRoomAsCompleted($targetRoom ?? $currentOrder->arrivalRoom?->code);
         }
 
         if ($state === 'aborted' && $currentOrder !== null) {
-            $this->markOrderPending($currentOrder);
+            $this->markOrderPending($currentOrder, $process);
         }
 
         if (! in_array($state, ['arrived', 'idle'], true)) {
@@ -76,7 +80,7 @@ class DtStatusService
         if ($nextRoom === null) {
             Log::info('No next room command available after status update', [
                 'state' => $state,
-                'process' => 'dt:sync-local-socket',
+                'process' => $process,
             ]);
 
             return [];
@@ -85,7 +89,7 @@ class DtStatusService
         Log::info('Next room command prepared from status update', [
             'room' => $nextRoom,
             'state' => $state,
-            'process' => 'dt:sync-local-socket',
+            'process' => $process,
         ]);
 
         return [[
@@ -94,13 +98,13 @@ class DtStatusService
         ]];
     }
 
-    private function markOrderInTransit(Order $order): void
+    private function markOrderInTransit(Order $order, string $process): void
     {
         if ($order->status !== OrderStatus::Pending) {
             Log::debug('Order not moved to in_transit due to current status', [
                 'order_id' => $order->id,
                 'current_status' => $order->status->value,
-                'process' => 'dt:sync-local-socket',
+                'process' => $process,
             ]);
 
             return;
@@ -110,17 +114,17 @@ class DtStatusService
         OrderStatusUpdated::dispatch($order->fresh());
         Log::info('Order marked in transit from DT status', [
             'order_id' => $order->id,
-            'process' => 'dt:sync-local-socket',
+            'process' => $process,
         ]);
     }
 
-    private function markOrderDelivered(Order $order): void
+    private function markOrderDelivered(Order $order, string $process): void
     {
         if (in_array($order->status, [OrderStatus::Delivered, OrderStatus::Cancelled], true)) {
             Log::debug('Order delivery status update skipped', [
                 'order_id' => $order->id,
                 'current_status' => $order->status->value,
-                'process' => 'dt:sync-local-socket',
+                'process' => $process,
             ]);
 
             return;
@@ -139,18 +143,18 @@ class DtStatusService
             Log::info('Order marked delivered from DT status', [
                 'order_id' => $freshOrder->id,
                 'arrival_room' => $freshOrder->arrivalRoom?->code,
-                'process' => 'dt:sync-local-socket',
+                'process' => $process,
             ]);
         }
     }
 
-    private function markOrderPending(Order $order): void
+    private function markOrderPending(Order $order, string $process): void
     {
         if ($order->status !== OrderStatus::InTransit) {
             Log::debug('Order not moved back to pending due to current status', [
                 'order_id' => $order->id,
                 'current_status' => $order->status->value,
-                'process' => 'dt:sync-local-socket',
+                'process' => $process,
             ]);
 
             return;
@@ -160,7 +164,7 @@ class DtStatusService
         OrderStatusUpdated::dispatch($order->fresh());
         Log::warning('Order reverted to pending after DT aborted status', [
             'order_id' => $order->id,
-            'process' => 'dt:sync-local-socket',
+            'process' => $process,
         ]);
     }
 

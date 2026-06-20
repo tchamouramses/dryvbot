@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\DtOutboundQueueService;
+use App\Services\DtStatusService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 
@@ -12,7 +13,7 @@ class DispatchDtSocketCommand extends Command
 
     protected $description = 'Dispatch queued delivery room commands to remote DT socket';
 
-    public function handle(DtOutboundQueueService $outboundQueue): int
+    public function handle(DtOutboundQueueService $outboundQueue, DtStatusService $statusService): int
     {
         $address = (string) config('dt.remote_socket.address', '');
 
@@ -57,11 +58,20 @@ class DispatchDtSocketCommand extends Command
                 'process' => 'dt:dispatch-remote-socket',
             ]);
 
+            if ($transport === 'websocket') {
+                $this->sendWebSocketJson($socket, ['type' => 'get_status']);
+            }
+
             while (! feof($socket)) {
+                if ($transport === 'websocket' && ! $this->drainWebSocketMessages($socket, $statusService, $outboundQueue)) {
+                    break;
+                }
+
                 $nextMessage = $outboundQueue->pop();
 
                 if ($nextMessage === null) {
                     usleep($idlePollDelayMs * 1000);
+
                     continue;
                 }
 
@@ -78,7 +88,7 @@ class DispatchDtSocketCommand extends Command
 
                 $result = $transport === 'websocket'
                     ? @fwrite($socket, $this->encodeWebSocketFrame($encodedMessage))
-                    : @fwrite($socket, $encodedMessage . PHP_EOL);
+                    : @fwrite($socket, $encodedMessage.PHP_EOL);
 
                 if ($result === false) {
                     // Push the message back if sending failed, then reconnect.
@@ -95,6 +105,10 @@ class DispatchDtSocketCommand extends Command
                     'payload' => $nextMessage,
                     'process' => 'dt:dispatch-remote-socket',
                 ]);
+
+                if ($transport === 'websocket' && ! $this->drainWebSocketMessages($socket, $statusService, $outboundQueue)) {
+                    break;
+                }
             }
 
             fclose($socket);
@@ -156,7 +170,7 @@ class DispatchDtSocketCommand extends Command
         $scheme = strtolower((string) $parts['scheme']);
         $host = (string) $parts['host'];
         $port = isset($parts['port']) ? (int) $parts['port'] : ($scheme === 'wss' ? 443 : 80);
-        $path = ($parts['path'] ?? '/') . (isset($parts['query']) ? '?' . $parts['query'] : '');
+        $path = ($parts['path'] ?? '/').(isset($parts['query']) ? '?'.$parts['query'] : '');
         $transport = $scheme === 'wss' ? 'ssl' : 'tcp';
         $endpoint = sprintf('%s://%s:%d', $transport, $host, $port);
 
@@ -223,11 +237,11 @@ class DispatchDtSocketCommand extends Command
             $responseHeaders .= $line;
         }
 
-        $expectedAccept = base64_encode(sha1($webSocketKey . '258EAFA5-E914-47DA-95CA-C5AB0DC85B11', true));
+        $expectedAccept = base64_encode(sha1($webSocketKey.'258EAFA5-E914-47DA-95CA-C5AB0DC85B11', true));
         $isStatusSwitchingProtocol = preg_match('/^HTTP\/1\.[01] 101 /i', $responseHeaders) === 1;
         $hasUpgradeHeader = preg_match('/\r\nUpgrade:\s*websocket\r\n/i', $responseHeaders) === 1;
         $hasConnectionUpgrade = preg_match('/\r\nConnection:\s*Upgrade\r\n/i', $responseHeaders) === 1;
-        $hasExpectedAccept = preg_match('/\r\nSec-WebSocket-Accept:\s*' . preg_quote($expectedAccept, '/') . '\r\n/i', $responseHeaders) === 1;
+        $hasExpectedAccept = preg_match('/\r\nSec-WebSocket-Accept:\s*'.preg_quote($expectedAccept, '/').'\r\n/i', $responseHeaders) === 1;
 
         if (! $isStatusSwitchingProtocol || ! $hasUpgradeHeader || ! $hasConnectionUpgrade || ! $hasExpectedAccept) {
             fclose($socket);
@@ -250,10 +264,276 @@ class DispatchDtSocketCommand extends Command
         return [$socket, 'websocket'];
     }
 
-    private function encodeWebSocketFrame(string $payload): string
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function sendWebSocketJson($socket, array $payload): void
+    {
+        $encoded = json_encode($payload, JSON_UNESCAPED_SLASHES);
+
+        if ($encoded === false) {
+            return;
+        }
+
+        @fwrite($socket, $this->encodeWebSocketFrame($encoded));
+
+        Log::info('Remote WebSocket protocol message sent', [
+            'payload' => $payload,
+            'process' => 'dt:dispatch-remote-socket',
+        ]);
+    }
+
+    private function drainWebSocketMessages($socket, DtStatusService $statusService, DtOutboundQueueService $outboundQueue): bool
+    {
+        while (true) {
+            $read = [$socket];
+            $write = null;
+            $except = null;
+            $changed = @stream_select($read, $write, $except, 0, 0);
+
+            if ($changed === false) {
+                Log::warning('Unable to poll remote WebSocket stream', [
+                    'process' => 'dt:dispatch-remote-socket',
+                ]);
+
+                return false;
+            }
+
+            if ($changed === 0) {
+                return true;
+            }
+
+            $frame = $this->decodeWebSocketFrame($socket);
+
+            if ($frame === null) {
+                Log::warning('Unable to decode remote WebSocket frame', [
+                    'process' => 'dt:dispatch-remote-socket',
+                ]);
+
+                return false;
+            }
+
+            $opcode = $frame['opcode'];
+            $payload = $frame['payload'];
+
+            if ($opcode === 0x1) {
+                $this->logRemoteWebSocketPayload($payload, $statusService, $outboundQueue);
+
+                continue;
+            }
+
+            if ($opcode === 0x8) {
+                Log::warning('Remote WebSocket close frame received', [
+                    'process' => 'dt:dispatch-remote-socket',
+                ]);
+
+                return false;
+            }
+
+            if ($opcode === 0x9) {
+                @fwrite($socket, $this->encodeWebSocketFrame($payload, 0xA));
+                Log::debug('Remote WebSocket ping received, pong sent', [
+                    'process' => 'dt:dispatch-remote-socket',
+                ]);
+
+                continue;
+            }
+
+            if ($opcode === 0xA) {
+                Log::debug('Remote WebSocket pong received', [
+                    'process' => 'dt:dispatch-remote-socket',
+                ]);
+            }
+        }
+    }
+
+    /**
+     * @return array{opcode: int, payload: string}|null
+     */
+    private function decodeWebSocketFrame($socket): ?array
+    {
+        $header = $this->readExactBytes($socket, 2);
+
+        if ($header === null) {
+            return null;
+        }
+
+        $firstByte = ord($header[0]);
+        $secondByte = ord($header[1]);
+
+        $opcode = $firstByte & 0x0F;
+        $masked = ($secondByte & 0x80) === 0x80;
+        $payloadLength = $secondByte & 0x7F;
+
+        if ($payloadLength === 126) {
+            $extendedLength = $this->readExactBytes($socket, 2);
+
+            if ($extendedLength === null) {
+                return null;
+            }
+
+            $payloadLength = unpack('nlength', $extendedLength)['length'];
+        } elseif ($payloadLength === 127) {
+            $extendedLength = $this->readExactBytes($socket, 8);
+
+            if ($extendedLength === null) {
+                return null;
+            }
+
+            $lengthParts = unpack('Nhigh/Nlow', $extendedLength);
+            $payloadLength = ((int) $lengthParts['high'] * 4294967296) + (int) $lengthParts['low'];
+        }
+
+        $maskingKey = $masked ? $this->readExactBytes($socket, 4) : null;
+
+        if ($masked && $maskingKey === null) {
+            return null;
+        }
+
+        $payload = $payloadLength > 0 ? $this->readExactBytes($socket, $payloadLength) : '';
+
+        if ($payload === null) {
+            return null;
+        }
+
+        if ($masked && $maskingKey !== null) {
+            $unmaskedPayload = '';
+
+            for ($index = 0; $index < $payloadLength; $index++) {
+                $unmaskedPayload .= $payload[$index] ^ $maskingKey[$index % 4];
+            }
+
+            $payload = $unmaskedPayload;
+        }
+
+        return [
+            'opcode' => $opcode,
+            'payload' => $payload,
+        ];
+    }
+
+    private function readExactBytes($socket, int $length): ?string
+    {
+        $buffer = '';
+
+        while (strlen($buffer) < $length) {
+            $chunk = fread($socket, $length - strlen($buffer));
+
+            if ($chunk === false || $chunk === '') {
+                $meta = stream_get_meta_data($socket);
+
+                if (($meta['timed_out'] ?? false) === true) {
+                    return null;
+                }
+
+                if (feof($socket)) {
+                    return null;
+                }
+
+                continue;
+            }
+
+            $buffer .= $chunk;
+        }
+
+        return $buffer;
+    }
+
+    private function logRemoteWebSocketPayload(
+        string $payload,
+        DtStatusService $statusService,
+        DtOutboundQueueService $outboundQueue
+    ): void {
+        $decoded = json_decode($payload, true);
+
+        if (! is_array($decoded)) {
+            Log::info('Remote WebSocket text message received', [
+                'raw' => $payload,
+                'process' => 'dt:dispatch-remote-socket',
+            ]);
+
+            return;
+        }
+
+        $type = $decoded['type'] ?? 'unknown';
+
+        if ($type === 'status') {
+            Log::info('Remote robot status received', [
+                'state' => $decoded['state'] ?? null,
+                'target' => $decoded['target'] ?? null,
+                'robot_position' => $decoded['robot_position'] ?? null,
+                'position_error_m' => $decoded['position_error_m'] ?? null,
+                'duration_s' => $decoded['duration_s'] ?? null,
+                'process' => 'dt:dispatch-remote-socket',
+            ]);
+
+            $messagesToPublish = $statusService->handleStatusEvent($decoded, 'dt:dispatch-remote-socket');
+
+            foreach ($messagesToPublish as $message) {
+                $outboundQueue->push($message);
+            }
+
+            if ($messagesToPublish !== []) {
+                Log::info('Outbound commands queued from remote status', [
+                    'commands_count' => count($messagesToPublish),
+                    'process' => 'dt:dispatch-remote-socket',
+                ]);
+            }
+
+            return;
+        }
+
+        if ($type === 'ack') {
+            Log::info('Remote room command acknowledged', [
+                'room' => $decoded['room'] ?? null,
+                'resolved_room_id' => $decoded['resolved_room_id'] ?? null,
+                'target_position' => $decoded['target_position'] ?? null,
+                'process' => 'dt:dispatch-remote-socket',
+            ]);
+
+            return;
+        }
+
+        if ($type === 'feedback') {
+            Log::info('Remote feedback received', [
+                'text' => $decoded['text'] ?? null,
+                'process' => 'dt:dispatch-remote-socket',
+            ]);
+
+            return;
+        }
+
+        if ($type === 'rooms') {
+            $rooms = $decoded['rooms'] ?? [];
+
+            Log::info('Remote rooms list received', [
+                'rooms_count' => is_array($rooms) ? count($rooms) : null,
+                'process' => 'dt:dispatch-remote-socket',
+            ]);
+
+            return;
+        }
+
+        if ($type === 'error') {
+            Log::warning('Remote WebSocket reported an error', [
+                'message' => $decoded['message'] ?? 'unknown',
+                'payload' => $decoded,
+                'process' => 'dt:dispatch-remote-socket',
+            ]);
+
+            return;
+        }
+
+        Log::info('Remote WebSocket message received', [
+            'payload' => $decoded,
+            'process' => 'dt:dispatch-remote-socket',
+        ]);
+    }
+
+    private function encodeWebSocketFrame(string $payload, int $opcode = 0x1): string
     {
         $payloadLength = strlen($payload);
-        $firstByte = 0x80 | 0x01;
+        $firstByte = 0x80 | $opcode;
         $maskingKey = random_bytes(4);
         $secondByte = 0x80;
         $extendedPayloadLength = '';
@@ -274,6 +554,6 @@ class DispatchDtSocketCommand extends Command
             $maskedPayload .= $payload[$index] ^ $maskingKey[$index % 4];
         }
 
-        return chr($firstByte) . chr($secondByte) . $extendedPayloadLength . $maskingKey . $maskedPayload;
+        return chr($firstByte).chr($secondByte).$extendedPayloadLength.$maskingKey.$maskedPayload;
     }
 }
