@@ -9,10 +9,58 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import * as ordersRoute from '@/actions/App/Http/Controllers/OrderController';
-import type { Order, PageProps } from '@/types';
+import type { Auth, Order, PageProps, Room } from '@/types';
+
+type RealtimeOrderPayload = {
+    order: Order;
+};
+
+type DtDataPayload = Partial<Order> & {
+    order_id: number;
+};
+
+type LegacyOrderRelations = {
+    departure_room?: Room;
+    arrival_room?: Room;
+    cancelled_by?: { name?: string | null };
+    cancellation_reason?: string | null;
+};
+
+function isRealtimeOrderPayload(data: unknown): data is RealtimeOrderPayload {
+    return typeof data === 'object' && data !== null && 'order' in data;
+}
+
+function isDtDataPayload(data: unknown): data is DtDataPayload {
+    return typeof data === 'object' && data !== null && 'order_id' in data;
+}
+
+function getDepartureRoomName(order: Order): string | undefined {
+    const legacyOrder = order as Order & LegacyOrderRelations;
+
+    return order.departureRoom?.name ?? legacyOrder.departure_room?.name ?? undefined;
+}
+
+function getArrivalRoomName(order: Order): string | undefined {
+    const legacyOrder = order as Order & LegacyOrderRelations;
+
+    return order.arrivalRoom?.name ?? legacyOrder.arrival_room?.name ?? undefined;
+}
+
+function getCancelledByName(order: Order): string | undefined {
+    const legacyOrder = order as Order & LegacyOrderRelations;
+
+    return legacyOrder.cancelled_by?.name ?? undefined;
+}
+
+function getCancellationReason(order: Order): string | undefined {
+    const legacyOrder = order as Order & LegacyOrderRelations;
+
+    return legacyOrder.cancellation_reason ?? undefined;
+}
 
 type Props = PageProps & {
     order: Order;
+    auth: Auth;
 };
 
 export default function OrderShow({ order: initialOrder, auth }: Props) {
@@ -25,12 +73,20 @@ export default function OrderShow({ order: initialOrder, auth }: Props) {
 
     // Live updates for this specific order
     useEchoChannel('orders', {
-        OrderStatusUpdated: (data: { order: Order }) => {
+        OrderStatusUpdated: (data: unknown) => {
+            if (!isRealtimeOrderPayload(data)) {
+                return;
+            }
+
             if (data.order.id === order.id) {
                 setOrder((prev) => ({ ...prev, ...data.order }));
             }
         },
-        DtDataReceived: (data: Partial<Order> & { order_id: number }) => {
+        DtDataReceived: (data: unknown) => {
+            if (!isDtDataPayload(data)) {
+                return;
+            }
+
             if (data.order_id === order.id) {
                 setOrder((prev) => ({ ...prev, ...data }));
             }
@@ -132,8 +188,8 @@ export default function OrderShow({ order: initialOrder, auth }: Props) {
                             <CardTitle>Détails de la commande</CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-3">
-                            <Detail label="Salle de départ" value={order.departure_room?.name} />
-                            <Detail label="Salle d'arrivée" value={order.arrival_room?.name} />
+                            <Detail label="Salle de départ" value={getDepartureRoomName(order)} />
+                            <Detail label="Salle d'arrivée" value={getArrivalRoomName(order)} />
                             <Detail
                                 label="Date prévue"
                                 value={order.expected_delivery_at
@@ -212,8 +268,8 @@ export default function OrderShow({ order: initialOrder, auth }: Props) {
                                 <CardTitle className="text-destructive">Commande annulée</CardTitle>
                             </CardHeader>
                             <CardContent className="space-y-3">
-                                {order.cancelled_by && (
-                                    <Detail label="Annulée par" value={order.cancelled_by.name} />
+                                {getCancelledByName(order) && (
+                                    <Detail label="Annulée par" value={getCancelledByName(order)} />
                                 )}
                                 {order.cancelled_at && (
                                     <Detail
@@ -221,10 +277,10 @@ export default function OrderShow({ order: initialOrder, auth }: Props) {
                                         value={new Date(order.cancelled_at).toLocaleString('fr-FR')}
                                     />
                                 )}
-                                {order.cancellation_reason && (
+                                {getCancellationReason(order) && (
                                     <div>
                                         <p className="text-sm font-medium text-muted-foreground">Motif</p>
-                                        <p className="mt-1 text-sm">{order.cancellation_reason}</p>
+                                        <p className="mt-1 text-sm">{getCancellationReason(order)}</p>
                                     </div>
                                 )}
                             </CardContent>

@@ -50,19 +50,19 @@ export default function OrderCreate({ rooms, medications }: Props) {
 
             <div className="flex h-full flex-1 flex-col gap-6 p-4 md:p-6">
                 <div>
-                    <h1 className="text-2xl font-bold tracking-tight">Nouvelle commande</h1>
+                    <h1 className="text-2xl font-bold tracking-tight">Nouvelle commission</h1>
                     <p className="text-muted-foreground">Créer un ordre de livraison (départ ajouté automatiquement)</p>
                 </div>
 
                 <form onSubmit={handleSubmit}>
                     <Card className="mx-auto w-full max-w-3xl">
                         <CardHeader>
-                            <CardTitle>Détails de la commande</CardTitle>
+                            <CardTitle>Détails de la commission</CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-5">
                             <div className="space-y-1.5">
                                 <Label htmlFor="arrival_room_id">
-                                    Salle d'arrivée <span className="text-destructive">*</span>
+                                    Salle <span className="text-destructive">*</span>
                                 </Label>
                                 <select
                                     id="arrival_room_id"
@@ -73,7 +73,7 @@ export default function OrderCreate({ rooms, medications }: Props) {
                                     <option value="">Sélectionner une salle</option>
                                     {rooms.map((room) => (
                                         <option key={room.id} value={room.id}>
-                                            {room.name} — {room.code}
+                                            {room.name}
                                         </option>
                                     ))}
                                 </select>
@@ -84,7 +84,7 @@ export default function OrderCreate({ rooms, medications }: Props) {
 
                             <div className="space-y-1.5">
                                 <Label htmlFor="expected_delivery_at">
-                                    Date de livraison prévue <span className="text-destructive">*</span>
+                                    Date<span className="text-destructive">*</span>
                                 </Label>
                                 <input
                                     id="expected_delivery_at"

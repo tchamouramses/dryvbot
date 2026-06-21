@@ -10,9 +10,35 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import * as ordersRoute from '@/actions/App/Http/Controllers/OrderController';
-import type { Order, Room, PageProps, PaginatedData } from '@/types';
+import type { Auth, Order, Room, PageProps, PaginatedData } from '@/types';
+
+type RealtimeOrderPayload = {
+    order: Order;
+};
+
+type LegacyOrderRelations = {
+    departure_room?: Room;
+    arrival_room?: Room;
+};
+
+function isRealtimeOrderPayload(data: unknown): data is RealtimeOrderPayload {
+    return typeof data === 'object' && data !== null && 'order' in data;
+}
+
+function getDepartureRoomName(order: Order): string {
+    const legacyOrder = order as Order & LegacyOrderRelations;
+
+    return order.departureRoom?.name ?? legacyOrder.departure_room?.name ?? '—';
+}
+
+function getArrivalRoomName(order: Order): string {
+    const legacyOrder = order as Order & LegacyOrderRelations;
+
+    return order.arrivalRoom?.name ?? legacyOrder.arrival_room?.name ?? '—';
+}
 
 type Props = PageProps & {
+    auth: Auth;
     orders: PaginatedData<Order>;
     rooms: Room[];
     filters: {
@@ -32,13 +58,21 @@ export default function OrdersIndex({ orders: initialOrders, rooms, filters, aut
 
     // Real-time updates: listen for new orders and status changes
     useEchoChannel('orders', {
-        OrderCreated: (data: { order: Order }) => {
+        OrderCreated: (data: unknown) => {
+            if (!isRealtimeOrderPayload(data)) {
+                return;
+            }
+
             setOrders((prev) => ({
                 ...prev,
                 data: [data.order, ...prev.data].slice(0, prev.per_page),
             }));
         },
-        OrderStatusUpdated: (data: { order: Order }) => {
+        OrderStatusUpdated: (data: unknown) => {
+            if (!isRealtimeOrderPayload(data)) {
+                return;
+            }
+
             setOrders((prev) => ({
                 ...prev,
                 data: prev.data.map((o) => (o.id === data.order.id ? { ...o, ...data.order } : o)),
@@ -106,14 +140,14 @@ export default function OrdersIndex({ orders: initialOrders, rooms, filters, aut
 
     return (
         <>
-            <Head title="Commandes" />
+            <Head title="Commissions" />
 
             <div className="flex h-full flex-1 flex-col gap-6 p-4 md:p-6">
                 {/* Header */}
                 <div className="flex items-center justify-between">
                     <div>
-                        <h1 className="text-2xl font-bold tracking-tight">Commandes</h1>
-                        <p className="text-muted-foreground">Gérez les ordres de livraison</p>
+                        <h1 className="text-2xl font-bold tracking-tight">Commissions</h1>
+                        <p className="text-muted-foreground">Gérez les commissions</p>
                     </div>
                     <div className="flex items-center gap-2">
                         {!isManager && (
@@ -157,7 +191,7 @@ export default function OrdersIndex({ orders: initialOrders, rooms, filters, aut
                             <Button asChild>
                                 <Link href={ordersRoute.create.url()}>
                                     <Plus className="mr-2 h-4 w-4" />
-                                    Nouvelle commande
+                                    Nouvelle commission
                                 </Link>
                             </Button>
                         )}
@@ -193,7 +227,7 @@ export default function OrdersIndex({ orders: initialOrders, rooms, filters, aut
                             >
                                 <option value="">Toutes les salles de départ</option>
                                 {rooms.map((r) => (
-                                    <option key={r.id} value={r.id}>{r.name} ({r.code})</option>
+                                    <option key={r.id} value={r.id}>{r.name}</option>
                                 ))}
                             </select>
 
@@ -230,7 +264,7 @@ export default function OrdersIndex({ orders: initialOrders, rooms, filters, aut
                                     <TableRow>
                                         <TableCell colSpan={isManager ? 7 : 6} className="py-12 text-center text-muted-foreground">
                                             <Package className="mx-auto mb-3 h-10 w-10 opacity-30" />
-                                            Aucune commande trouvée
+                                            Aucune commission trouvée
                                         </TableCell>
                                     </TableRow>
                                 ) : (
@@ -244,8 +278,8 @@ export default function OrdersIndex({ orders: initialOrders, rooms, filters, aut
                                                     </Badge>
                                                 )}
                                             </TableCell>
-                                            <TableCell>{order.departure_room?.name ?? '—'}</TableCell>
-                                            <TableCell>{order.arrival_room?.name ?? '—'}</TableCell>
+                                            <TableCell>{getDepartureRoomName(order)}</TableCell>
+                                            <TableCell>{getArrivalRoomName(order)}</TableCell>
                                             <TableCell>
                                                 {order.expected_delivery_at
                                                     ? new Date(order.expected_delivery_at).toLocaleString('fr-FR', {
@@ -297,14 +331,14 @@ export default function OrdersIndex({ orders: initialOrders, rooms, filters, aut
                             <>
                                 <DialogHeader>
                                     <DialogTitle className="font-mono">{selectedOrder.reference}</DialogTitle>
-                                    <DialogDescription>Détails de la commande</DialogDescription>
+                                    <DialogDescription>Détails de la commission</DialogDescription>
                                 </DialogHeader>
 
                                 <div className="grid gap-4 sm:grid-cols-2">
                                     <Info label="Statut" value={<OrderStatusBadge status={selectedOrder.status} />} />
                                     <Info label="Séquence" value={selectedOrder.planned_sequence ? `#${selectedOrder.planned_sequence}` : '—'} />
-                                    <Info label="Salle de départ" value={selectedOrder.departure_room?.name ?? '—'} />
-                                    <Info label="Salle d'arrivée" value={selectedOrder.arrival_room?.name ?? '—'} />
+                                    <Info label="Salle de départ" value={getDepartureRoomName(selectedOrder)} />
+                                    <Info label="Salle d'arrivée" value={getArrivalRoomName(selectedOrder)} />
                                     <Info
                                         label="Livraison prévue"
                                         value={selectedOrder.expected_delivery_at

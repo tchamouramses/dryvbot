@@ -8,21 +8,29 @@ use App\Events\OrderStatusUpdated;
 use App\Http\Requests\CancelOrderRequest;
 use App\Http\Requests\ImportOrderRequest;
 use App\Http\Requests\StoreOrderRequest;
+use App\Imports\OrderImport;
 use App\Models\Medication;
 use App\Models\Order;
 use App\Models\Room;
 use App\Services\DeliveryPlannerService;
+use App\Services\DtOutboundQueueService;
+use App\Services\DtTaskQueueService;
 use App\Services\OcrService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
+use Maatwebsite\Excel\Facades\Excel;
 
 class OrderController extends Controller
 {
     public function __construct(
         private readonly DeliveryPlannerService $planner,
         private readonly OcrService $ocr,
+        private readonly DtTaskQueueService $dtTaskQueue,
+        private readonly DtOutboundQueueService $dtOutboundQueue,
     ) {}
 
     public function index(Request $request): Response
@@ -74,6 +82,21 @@ class OrderController extends Controller
         OrderCreated::dispatch($order);
         $this->planner->plan();
 
+        $nextRoom = $this->dtTaskQueue->popNextRoom();
+
+        if ($nextRoom !== null) {
+            $this->dtOutboundQueue->push([
+                'type' => 'room_command',
+                'room' => $nextRoom,
+            ]);
+
+            Log::info('Immediate DT room command queued after order creation', [
+                'order_id' => $order->id,
+                'room' => $nextRoom,
+                'process' => 'orders.store',
+            ]);
+        }
+
         return redirect()->route('orders.index')
             ->with('success', "Commande {$order->reference} créée avec succès.");
     }
@@ -121,8 +144,8 @@ class OrderController extends Controller
 
     public function importExcel(ImportOrderRequest $request): RedirectResponse
     {
-        \Maatwebsite\Excel\Facades\Excel::import(
-            new \App\Imports\OrderImport($request->user()->id),
+        Excel::import(
+            new OrderImport($request->user()->id),
             $request->file('file')
         );
         $this->planner->plan();
@@ -130,7 +153,7 @@ class OrderController extends Controller
         return redirect()->route('orders.index')->with('success', 'Commandes importées.');
     }
 
-    public function importOcr(Request $request): \Illuminate\Http\JsonResponse
+    public function importOcr(Request $request): JsonResponse
     {
         $request->validate(['file' => ['required', 'file', 'mimes:pdf,png,jpg,jpeg', 'max:10240']]);
 
