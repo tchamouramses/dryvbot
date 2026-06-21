@@ -3,38 +3,32 @@
 namespace App\Console\Commands;
 
 use App\Services\DtStatusService;
-use App\Services\DtOutboundQueueService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 
 class ConsumeDtSocketCommand extends Command
 {
-    protected $signature = 'dt:sync-local-socket';
+    protected $signature = 'dt:socket-consume';
 
-    protected $description = 'Consume local DT status socket and synchronize application state';
+    protected $description = 'Consume DT socket events and publish room commands back to the same socket';
 
-    public function handle(DtStatusService $statusService, DtOutboundQueueService $outboundQueue): int
+    public function handle(DtStatusService $statusService): int
     {
-        $address = (string) config('dt.local_socket.address', '');
+        $address = (string) config('dt.socket.address', '');
 
         if ($address === '') {
-            $this->error('DT_LOCAL_SOCKET_ADDRESS is not configured.');
+            $this->error('DT_SOCKET_ADDRESS is not configured.');
 
             return self::FAILURE;
         }
 
-        $connectTimeout = (float) config('dt.local_socket.connect_timeout', 5);
-        $readTimeout = (int) config('dt.local_socket.read_timeout', 60);
-        $reconnectDelayMs = (int) config('dt.local_socket.reconnect_delay_ms', 1000);
+        $connectTimeout = (float) config('dt.socket.connect_timeout', 5);
+        $readTimeout = (int) config('dt.socket.read_timeout', 60);
+        $reconnectDelayMs = (int) config('dt.socket.reconnect_delay_ms', 1000);
 
-        $this->info("Connecting to local DT sync socket at {$address}...");
+        $this->info("Connecting to DT socket at {$address}...");
 
         while (true) {
-            Log::info('Attempting local DT socket connection', [
-                'address' => $address,
-                'process' => 'dt:sync-local-socket',
-            ]);
-
             $socket = @stream_socket_client($address, $errorNumber, $errorMessage, $connectTimeout);
 
             if (! is_resource($socket)) {
@@ -42,7 +36,6 @@ class ConsumeDtSocketCommand extends Command
                     'address' => $address,
                     'error_number' => $errorNumber,
                     'error_message' => $errorMessage,
-                    'process' => 'dt:sync-local-socket',
                 ]);
 
                 usleep($reconnectDelayMs * 1000);
@@ -51,12 +44,7 @@ class ConsumeDtSocketCommand extends Command
             }
 
             stream_set_timeout($socket, $readTimeout);
-            $this->info('Local DT socket connected. Listening for status events...');
-            Log::info('Local DT socket connected', [
-                'address' => $address,
-                'read_timeout_seconds' => $readTimeout,
-                'process' => 'dt:sync-local-socket',
-            ]);
+            $this->info('DT socket connected. Listening for status events...');
 
             while (! feof($socket)) {
                 $rawLine = fgets($socket);
@@ -79,37 +67,28 @@ class ConsumeDtSocketCommand extends Command
                 $payload = json_decode($line, true);
 
                 if (! is_array($payload)) {
-                    Log::warning('Invalid JSON received from DT socket', [
-                        'payload' => $line,
-                        'process' => 'dt:sync-local-socket',
-                    ]);
+                    Log::warning('Invalid JSON received from DT socket', ['payload' => $line]);
 
                     continue;
                 }
 
-                Log::info('Local DT status message received', [
-                    'type' => $payload['type'] ?? null,
-                    'state' => $payload['state'] ?? null,
-                    'target' => $payload['target'] ?? null,
-                    'process' => 'dt:sync-local-socket',
-                ]);
-
                 $messagesToPublish = $statusService->handleStatusEvent($payload);
 
-                if ($messagesToPublish !== []) {
-                    Log::info('Local DT status generated outbound commands', [
-                        'commands_count' => count($messagesToPublish),
-                        'process' => 'dt:sync-local-socket',
-                    ]);
-                }
-
                 foreach ($messagesToPublish as $outgoingMessage) {
-                    $outboundQueue->push($outgoingMessage);
+                    $encodedMessage = json_encode($outgoingMessage, JSON_UNESCAPED_SLASHES);
+
+                    if ($encodedMessage === false) {
+                        Log::warning('Unable to encode outgoing DT message', ['message' => $outgoingMessage]);
+
+                        continue;
+                    }
+
+                    fwrite($socket, $encodedMessage . PHP_EOL);
                 }
             }
 
             fclose($socket);
-            Log::warning('Local DT socket disconnected. Reconnecting...', ['process' => 'dt:sync-local-socket']);
+            Log::warning('DT socket disconnected. Reconnecting...');
             usleep($reconnectDelayMs * 1000);
         }
     }

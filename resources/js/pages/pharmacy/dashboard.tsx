@@ -47,8 +47,8 @@ export default function PharmacyDashboard({ stats: initialStats, myOrders: initi
             <div className="flex flex-col gap-6 p-6">
                 <div className="flex items-center justify-between">
                     <div>
-                        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Mes commandes</h1>
-                        <p className="text-sm text-gray-500">Suivez vos ordres de livraison en temps réel</p>
+                        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Mes commissions</h1>
+                        <p className="text-sm text-gray-500">Suivez les commissions en temps réel</p>
                     </div>
                 </div>
 
@@ -62,7 +62,7 @@ export default function PharmacyDashboard({ stats: initialStats, myOrders: initi
 
                 {/* Chart */}
                 <div className="rounded-xl border border-sidebar-border/70 bg-white p-4 dark:bg-sidebar dark:border-sidebar-border">
-                    <h2 className="mb-4 text-sm font-semibold text-gray-700 dark:text-gray-300">Aperçu de mes commandes</h2>
+                    <h2 className="mb-4 text-sm font-semibold text-gray-700 dark:text-gray-300">Aperçu des commissions</h2>
                     <ResponsiveContainer width="100%" height={200}>
                         <LineChart data={chartData}>
                             <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
@@ -77,7 +77,7 @@ export default function PharmacyDashboard({ stats: initialStats, myOrders: initi
                 {/* Orders Table */}
                 <div className="rounded-xl border border-sidebar-border/70 bg-white dark:bg-sidebar dark:border-sidebar-border">
                     <div className="flex items-center justify-between border-b border-sidebar-border/70 px-4 py-3 dark:border-sidebar-border">
-                        <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Commandes récentes</h2>
+                        <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Commissions récentes</h2>
                         <Link href="/orders" className="text-xs text-blue-600 hover:underline dark:text-blue-400">
                             Voir tout →
                         </Link>
@@ -97,14 +97,14 @@ export default function PharmacyDashboard({ stats: initialStats, myOrders: initi
                                 {orders.length === 0 ? (
                                     <tr>
                                         <td colSpan={5} className="px-4 py-8 text-center text-gray-400">
-                                            Aucune commande.
+                                            Aucune commission.
                                         </td>
                                     </tr>
                                 ) : orders.map(order => (
                                     <tr key={order.id} className="hover:bg-gray-50 dark:hover:bg-sidebar-accent/20 cursor-pointer" onClick={() => router.visit(`/orders/${order.id}`)}>
                                         <td className="px-4 py-3 font-mono text-xs">{order.reference}</td>
                                         <td className="px-4 py-3">
-                                            {order.departure_room?.name} → {order.arrival_room?.name}
+                                            {order.departureRoom?.name} → {order.arrivalRoom?.name}
                                         </td>
                                         <td className="px-4 py-3 text-gray-600 dark:text-gray-400">
                                             {new Date(order.expected_delivery_at).toLocaleString('fr-FR')}

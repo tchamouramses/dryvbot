@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 import { Plus, Search, Filter, Eye, FileSpreadsheet, FileScan, Package } from 'lucide-react';
 import { OrderStatusBadge } from '@/components/order-status-badge';
@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import * as ordersRoute from '@/actions/App/Http/Controllers/OrderController';
-import type { Auth, Order, Room, PageProps, PaginatedData } from '@/types';
+import type { Auth, Medication, Order, Room, PageProps, PaginatedData } from '@/types';
 
 type RealtimeOrderPayload = {
     order: Order;
@@ -41,18 +41,40 @@ type Props = PageProps & {
     auth: Auth;
     orders: PaginatedData<Order>;
     rooms: Room[];
+    medications: Medication[];
     filters: {
         status?: string;
         departure_room_id?: string;
     };
 };
 
-export default function OrdersIndex({ orders: initialOrders, rooms, filters, auth }: Props) {
+type OrderFormData = {
+    arrival_room_id: string;
+    expected_delivery_at: string;
+    medication_ids: number[];
+    notes: string;
+};
+
+export default function OrdersIndex({ orders: initialOrders, rooms, medications, filters, auth }: Props) {
     const [orders, setOrders] = useState(initialOrders);
     const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+    const [showCreateModal, setShowCreateModal] = useState(false);
     const [ocrLoading, setOcrLoading] = useState(false);
     const [excelInputId] = useState('bulk-excel-import');
     const [ocrInputId] = useState('bulk-ocr-import');
+    const {
+        data: createData,
+        setData: setCreateData,
+        post: postCreateOrder,
+        processing: createProcessing,
+        errors: createErrors,
+        reset: resetCreateForm,
+    } = useForm<OrderFormData>({
+        arrival_room_id: '',
+        expected_delivery_at: '',
+        medication_ids: [],
+        notes: '',
+    });
 
     useFlashToast();
 
@@ -93,6 +115,28 @@ export default function OrdersIndex({ orders: initialOrders, rooms, filters, aut
 
     function clearFilters() {
         router.get(ordersRoute.index.url(), {}, { preserveState: false, replace: true });
+    }
+
+    function toggleMedication(id: number) {
+        if (createData.medication_ids.includes(id)) {
+            setCreateData('medication_ids', createData.medication_ids.filter((item) => item !== id));
+
+            return;
+        }
+
+        setCreateData('medication_ids', [...createData.medication_ids, id]);
+    }
+
+    function handleCreateSubmit(e: React.FormEvent<HTMLFormElement>) {
+        e.preventDefault();
+
+        postCreateOrder(ordersRoute.store.url(), {
+            preserveScroll: true,
+            onSuccess: () => {
+                resetCreateForm();
+                setShowCreateModal(false);
+            },
+        });
     }
 
     async function handleExcelImport(e: React.ChangeEvent<HTMLInputElement>) {
@@ -188,11 +232,9 @@ export default function OrdersIndex({ orders: initialOrders, rooms, filters, aut
                         )}
 
                         {!isManager && (
-                            <Button asChild>
-                                <Link href={ordersRoute.create.url()}>
-                                    <Plus className="mr-2 h-4 w-4" />
-                                    Nouvelle commission
-                                </Link>
+                            <Button type="button" onClick={() => setShowCreateModal(true)}>
+                                <Plus className="mr-2 h-4 w-4" />
+                                Nouvelle commission
                             </Button>
                         )}
                     </div>
@@ -361,6 +403,128 @@ export default function OrdersIndex({ orders: initialOrders, rooms, filters, aut
                                 )}
                             </>
                         )}
+                    </DialogContent>
+                </Dialog>
+
+                <Dialog
+                    open={showCreateModal}
+                    onOpenChange={(open) => {
+                        setShowCreateModal(open);
+
+                        if (!open) {
+                            resetCreateForm();
+                        }
+                    }}
+                >
+                    <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+                        <DialogHeader>
+                            <DialogTitle>Nouvelle commission</DialogTitle>
+                            <DialogDescription>Créer un ordre de livraison (départ ajouté automatiquement)</DialogDescription>
+                        </DialogHeader>
+
+                        <form onSubmit={handleCreateSubmit} className="space-y-5">
+                            <div className="space-y-1.5">
+                                <label htmlFor="arrival_room_id" className="text-sm font-medium">
+                                    Salle <span className="text-destructive">*</span>
+                                </label>
+                                <select
+                                    id="arrival_room_id"
+                                    value={createData.arrival_room_id}
+                                    onChange={(e) => setCreateData('arrival_room_id', e.target.value)}
+                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm"
+                                >
+                                    <option value="">Sélectionner une salle</option>
+                                    {rooms.map((room) => (
+                                        <option key={room.id} value={room.id}>
+                                            {room.name}
+                                        </option>
+                                    ))}
+                                </select>
+                                {createErrors.arrival_room_id && (
+                                    <p className="text-sm text-destructive">{createErrors.arrival_room_id}</p>
+                                )}
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label htmlFor="expected_delivery_at" className="text-sm font-medium">
+                                    Date <span className="text-destructive">*</span>
+                                </label>
+                                <input
+                                    id="expected_delivery_at"
+                                    type="datetime-local"
+                                    value={createData.expected_delivery_at}
+                                    onChange={(e) => setCreateData('expected_delivery_at', e.target.value)}
+                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm"
+                                />
+                                {createErrors.expected_delivery_at && (
+                                    <p className="text-sm text-destructive">{createErrors.expected_delivery_at}</p>
+                                )}
+                            </div>
+
+                            <div className="space-y-2">
+                                <p className="text-sm font-medium">
+                                    Médicaments <span className="text-destructive">*</span>
+                                </p>
+                                <div className="flex flex-wrap gap-2 rounded-lg border bg-muted/20 p-3">
+                                    {medications.map((medication) => {
+                                        const selected = createData.medication_ids.includes(medication.id);
+
+                                        return (
+                                            <button
+                                                key={medication.id}
+                                                type="button"
+                                                onClick={() => toggleMedication(medication.id)}
+                                                className={`rounded-full border px-3 py-1.5 text-sm transition ${
+                                                    selected
+                                                        ? 'border-primary bg-primary text-primary-foreground'
+                                                        : 'border-border bg-background hover:border-primary/50'
+                                                }`}
+                                            >
+                                                {medication.name}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                {createData.medication_ids.length > 0 && (
+                                    <div className="flex flex-wrap gap-2">
+                                        {medications
+                                            .filter((medication) => createData.medication_ids.includes(medication.id))
+                                            .map((medication) => (
+                                                <Badge key={medication.id} variant="secondary">
+                                                    {medication.code}
+                                                </Badge>
+                                            ))}
+                                    </div>
+                                )}
+                                {createErrors.medication_ids && (
+                                    <p className="text-sm text-destructive">{createErrors.medication_ids}</p>
+                                )}
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label htmlFor="notes" className="text-sm font-medium">Notes</label>
+                                <textarea
+                                    id="notes"
+                                    value={createData.notes}
+                                    onChange={(e) => setCreateData('notes', e.target.value)}
+                                    rows={3}
+                                    className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm"
+                                    placeholder="Commentaire optionnel"
+                                />
+                                {createErrors.notes && (
+                                    <p className="text-sm text-destructive">{createErrors.notes}</p>
+                                )}
+                            </div>
+
+                            <div className="flex justify-end gap-3">
+                                <Button type="button" variant="outline" onClick={() => setShowCreateModal(false)}>
+                                    Annuler
+                                </Button>
+                                <Button type="submit" disabled={createProcessing}>
+                                    {createProcessing ? 'Envoi...' : 'Créer la commission'}
+                                </Button>
+                            </div>
+                        </form>
                     </DialogContent>
                 </Dialog>
             </div>

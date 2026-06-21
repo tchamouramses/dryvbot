@@ -5,10 +5,57 @@ import { OrderStatusBadge } from '@/components/order-status-badge';
 import { useEchoChannel } from '@/hooks/use-echo';
 import { useFlashToast } from '@/hooks/use-flash-toast';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Card, CardContent } from '@/components/ui/card';
 import * as planRoute from '@/actions/App/Http/Controllers/DeliveryPlanController';
-import type { DeliveryPlan, Order, PageProps } from '@/types';
+import type { DeliveryPlan, Order, PageProps, Room } from '@/types';
+
+type DeliveryPlanPayload = {
+    plan: DeliveryPlan;
+};
+
+type OrderStatusPayload = {
+    order: Order;
+};
+
+type LegacyOrderRelations = {
+    departure_room?: Room;
+    arrival_room?: Room;
+};
+
+type DeliveryPlanWithCurrentRoom = DeliveryPlan & {
+    current_room?: Room;
+    currentRoom?: Room;
+};
+
+function isDeliveryPlanPayload(data: unknown): data is DeliveryPlanPayload {
+    return typeof data === 'object' && data !== null && 'plan' in data;
+}
+
+function isOrderStatusPayload(data: unknown): data is OrderStatusPayload {
+    return typeof data === 'object' && data !== null && 'order' in data;
+}
+
+function getCurrentRoom(plan: DeliveryPlan | null): Room | undefined {
+    if (!plan) {
+        return undefined;
+    }
+
+    const typedPlan = plan as DeliveryPlanWithCurrentRoom;
+
+    return typedPlan.currentRoom ?? typedPlan.current_room;
+}
+
+function getDepartureRoomName(order: Order): string {
+    const legacyOrder = order as Order & LegacyOrderRelations;
+
+    return order.departureRoom?.name ?? legacyOrder.departure_room?.name ?? '?';
+}
+
+function getArrivalRoomName(order: Order): string {
+    const legacyOrder = order as Order & LegacyOrderRelations;
+
+    return order.arrivalRoom?.name ?? legacyOrder.arrival_room?.name ?? '?';
+}
 
 type Props = PageProps & {
     plan: DeliveryPlan | null;
@@ -23,16 +70,26 @@ export default function DeliveryPlanIndex({ plan: initialPlan, orders: initialOr
     useFlashToast();
 
     useEchoChannel('delivery-plan', {
-        DeliveryPlanUpdated: (data: { plan: DeliveryPlan }) => {
+        DeliveryPlanUpdated: (data: unknown) => {
+            if (!isDeliveryPlanPayload(data)) {
+                return;
+            }
+
             setPlan(data.plan);
         },
     });
 
     useEchoChannel('orders', {
-        OrderStatusUpdated: (data: { order: Order }) => {
+        OrderStatusUpdated: (data: unknown) => {
+            if (!isOrderStatusPayload(data)) {
+                return;
+            }
+
             setOrders((prev) => prev.map((o) => (o.id === data.order.id ? { ...o, ...data.order } : o)));
         },
     });
+
+    const currentRoom = getCurrentRoom(plan);
 
     function handleReplan() {
         setReplanning(true);
@@ -77,15 +134,15 @@ export default function DeliveryPlanIndex({ plan: initialPlan, orders: initialOr
                 </div>
 
                 {/* Current robot position */}
-                {plan?.current_room && (
+                {currentRoom && (
                     <Card className="border-primary/20 bg-primary/5">
                         <CardContent className="flex items-center gap-3 py-3">
                             <MapPin className="h-5 w-5 text-primary" />
                             <div>
                                 <p className="text-sm font-medium">Position actuelle du robot</p>
-                                <p className="text-xs text-muted-foreground">{plan.current_room.name}</p>
+                                <p className="text-xs text-muted-foreground">{currentRoom.name}</p>
                             </div>
-                            {plan.updated_at && (
+                            {plan?.updated_at && (
                                 <p className="ml-auto text-xs text-muted-foreground">
                                     Mis à jour le {new Date(plan.updated_at).toLocaleString('fr-FR')}
                                 </p>
@@ -100,7 +157,7 @@ export default function DeliveryPlanIndex({ plan: initialPlan, orders: initialOr
                             <ListOrdered className="mb-3 h-12 w-12 text-muted-foreground opacity-30" />
                             <p className="font-medium">Aucune livraison planifiée</p>
                             <p className="mt-1 text-sm text-muted-foreground">
-                                Toutes les commandes ont été livrées ou annulées.
+                                Toutes les commissions ont été livrées ou annulées.
                             </p>
                         </CardContent>
                     </Card>
@@ -118,11 +175,11 @@ export default function DeliveryPlanIndex({ plan: initialPlan, orders: initialOr
                                     <div className="flex-1 min-w-0">
                                         <div className="flex items-center gap-2 text-sm">
                                             <span className="font-medium truncate">
-                                                {order.departure_room?.name ?? '?'}
+                                                {getDepartureRoomName(order)}
                                             </span>
                                             <span className="text-muted-foreground shrink-0">→</span>
                                             <span className="font-medium truncate">
-                                                {order.arrival_room?.name ?? '?'}
+                                                {getArrivalRoomName(order)}
                                             </span>
                                         </div>
                                         <p className="text-xs text-muted-foreground font-mono">
@@ -151,7 +208,7 @@ export default function DeliveryPlanIndex({ plan: initialPlan, orders: initialOr
                     <Card>
                         <CardContent className="flex gap-6 py-3 text-sm">
                             <div>
-                                <span className="text-muted-foreground">Total commandes :</span>
+                                <span className="text-muted-foreground">Total commissions :</span>
                                 <span className="ml-1.5 font-medium">{orderedItems.length}</span>
                             </div>
                             <div>

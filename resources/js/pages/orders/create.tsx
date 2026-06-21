@@ -46,7 +46,7 @@ export default function OrderCreate({ rooms, medications }: Props) {
 
     return (
         <>
-            <Head title="Nouvelle commande" />
+            <Head title="Nouvelle commission" />
 
             <div className="flex h-full flex-1 flex-col gap-6 p-4 md:p-6">
                 <div>
@@ -155,7 +155,7 @@ export default function OrderCreate({ rooms, medications }: Props) {
                                 </Button>
                                 <Button type="submit" disabled={processing}>
                                     <Send className="mr-2 h-4 w-4" />
-                                    {processing ? 'Envoi...' : 'Créer la commande'}
+                                    {processing ? 'Envoi...' : 'Créer la commission'}
                                 </Button>
                             </div>
                         </CardContent>

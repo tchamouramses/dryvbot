@@ -1,10 +1,8 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import type { SharedData } from '@/types';
 
 // This page redirects to the appropriate role-based dashboard.
 // The DashboardController handles the server-side redirect.
 export default function Dashboard() {
-    const { auth } = usePage<SharedData>().props;
 
     // If rendered (shouldn't happen due to server redirect), show loading
     return (

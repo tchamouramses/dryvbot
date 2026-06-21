@@ -13,22 +13,26 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
-import type { NavItem, SharedData } from '@/types';
+import type { Auth, NavItem } from '@/types';
+
+type SidebarPageProps = {
+    auth: Auth;
+};
 
 const managerNavItems: NavItem[] = [
     { title: 'Tableau de bord', href: '/dashboard', icon: LayoutGrid },
-    { title: 'Commandes', href: '/orders', icon: ClipboardList },
+    { title: 'Commissions', href: '/orders', icon: ClipboardList },
     { title: 'Plan de livraison', href: '/delivery-plan', icon: Route },
     { title: 'Salles', href: '/rooms', icon: MapPin },
 ];
 
 const pharmacistNavItems: NavItem[] = [
     { title: 'Tableau de bord', href: '/dashboard', icon: LayoutGrid },
-    { title: 'Mes commandes', href: '/orders', icon: ClipboardList },
+    { title: 'Mes commissions', href: '/orders', icon: ClipboardList },
 ];
 
 export function AppSidebar() {
-    const { auth } = usePage<SharedData>().props;
+    const { auth } = usePage<SidebarPageProps>().props;
     const navItems = auth.user.role === 'manager' ? managerNavItems : pharmacistNavItems;
 
     return (

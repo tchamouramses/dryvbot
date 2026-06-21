@@ -1,6 +1,6 @@
 import { Head, router } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
+import { useState } from 'react';
+import { Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 import { Activity, CheckCircle, Clock, Package, XCircle } from 'lucide-react';
 import { OrderStatusBadge } from '@/components/order-status-badge';
 import { useEchoChannel } from '@/hooks/use-echo';
@@ -53,7 +53,7 @@ export default function ManagerDashboard({ stats: initialStats, activePlan: init
             <div className="flex flex-col gap-6 p-6">
                 <div>
                     <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Tableau de bord</h1>
-                    <p className="text-sm text-gray-500">Suivi en temps réel des livraisons du robot</p>
+                    <p className="text-sm text-gray-500">Suivi en temps réel des commissions du robot</p>
                 </div>
 
                 {/* Stats Cards */}
@@ -67,7 +67,7 @@ export default function ManagerDashboard({ stats: initialStats, activePlan: init
                 <div className="grid gap-6 lg:grid-cols-2">
                     {/* Pie Chart */}
                     <div className="rounded-xl border border-sidebar-border/70 bg-white p-4 dark:bg-sidebar dark:border-sidebar-border">
-                        <h2 className="mb-4 text-sm font-semibold text-gray-700 dark:text-gray-300">Répartition des commandes</h2>
+                        <h2 className="mb-4 text-sm font-semibold text-gray-700 dark:text-gray-300">Répartition des commissions</h2>
                         {pieData.length > 0 ? (
                             <ResponsiveContainer width="100%" height={240}>
                                 <PieChart>
@@ -96,7 +96,7 @@ export default function ManagerDashboard({ stats: initialStats, activePlan: init
                                                 {i + 1}
                                             </span>
                                             <span className="flex-1 font-medium">
-                                                {estimated ? `${estimated.departure_room} → ${estimated.arrival_room}` : `Commande #${orderId}`}
+                                                {estimated ? `${estimated.departure_room} → ${estimated.arrival_room}` : `Commission #${orderId}`}
                                             </span>
                                             {estimated && (
                                                 <span className="text-xs text-gray-400">~{estimated.predicted_minutes} min</span>
@@ -116,7 +116,7 @@ export default function ManagerDashboard({ stats: initialStats, activePlan: init
                 {/* Recent Orders Table */}
                 <div className="rounded-xl border border-sidebar-border/70 bg-white dark:bg-sidebar dark:border-sidebar-border">
                     <div className="border-b border-sidebar-border/70 px-4 py-3 dark:border-sidebar-border">
-                        <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Commandes récentes</h2>
+                        <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Commissions récentes</h2>
                     </div>
                     <div className="overflow-x-auto">
                         <table className="w-full text-sm">
@@ -133,13 +133,13 @@ export default function ManagerDashboard({ stats: initialStats, activePlan: init
                             <tbody className="divide-y divide-gray-100 dark:divide-sidebar-border/50">
                                 {recentOrders.length === 0 ? (
                                     <tr>
-                                        <td colSpan={6} className="px-4 py-8 text-center text-gray-400">Aucune commande</td>
+                                        <td colSpan={6} className="px-4 py-8 text-center text-gray-400">Aucune commission</td>
                                     </tr>
                                 ) : recentOrders.map(order => (
                                     <tr key={order.id} className="hover:bg-gray-50 dark:hover:bg-sidebar-accent/20">
                                         <td className="px-4 py-3 font-mono text-xs">{order.reference}</td>
                                         <td className="px-4 py-3">
-                                            {order.departure_room?.name} → {order.arrival_room?.name}
+                                            {order.departureRoom?.name} → {order.arrivalRoom?.name}
                                         </td>
                                         <td className="px-4 py-3 text-gray-600 dark:text-gray-400">
                                             {new Date(order.expected_delivery_at).toLocaleString('fr-FR')}

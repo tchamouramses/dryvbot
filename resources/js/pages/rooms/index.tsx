@@ -45,7 +45,7 @@ export default function RoomsIndex({ rooms }: Props) {
             code: room.code,
             building: room.building ?? '',
             floor: room.floor ?? '',
-            description: room.description ?? '',
+            description: '',
         });
     }
 

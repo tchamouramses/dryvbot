@@ -112,7 +112,7 @@ export default function OrderShow({ order: initialOrder, auth }: Props) {
 
     return (
         <>
-            <Head title={`Commande ${order.reference}`} />
+            <Head title={`Commission ${order.reference}`} />
 
             <div className="flex h-full flex-1 flex-col gap-6 p-4 md:p-6">
                 {/* Back button */}
@@ -151,7 +151,7 @@ export default function OrderShow({ order: initialOrder, auth }: Props) {
                 {showCancelForm && (
                     <Card className="border-destructive">
                         <CardHeader className="pb-3">
-                            <CardTitle className="text-base text-destructive">Annuler la commande</CardTitle>
+                            <CardTitle className="text-base text-destructive">Annuler la commission</CardTitle>
                         </CardHeader>
                         <CardContent>
                             <form onSubmit={handleCancel} className="space-y-3">
@@ -185,7 +185,7 @@ export default function OrderShow({ order: initialOrder, auth }: Props) {
                     {/* Order details */}
                     <Card>
                         <CardHeader>
-                            <CardTitle>Détails de la commande</CardTitle>
+                            <CardTitle>Détails de la commission</CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-3">
                             <Detail label="Salle de départ" value={getDepartureRoomName(order)} />
@@ -265,7 +265,7 @@ export default function OrderShow({ order: initialOrder, auth }: Props) {
                     {order.status === 'cancelled' && (
                         <Card className="border-destructive/50 lg:col-span-2">
                             <CardHeader>
-                                <CardTitle className="text-destructive">Commande annulée</CardTitle>
+                                <CardTitle className="text-destructive">Commission annulée</CardTitle>
                             </CardHeader>
                             <CardContent className="space-y-3">
                                 {getCancelledByName(order) && (

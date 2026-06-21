@@ -45,10 +45,12 @@ class OrderController extends Controller
         }
         $orders = $query->paginate(20)->withQueryString();
         $rooms = Room::where('is_active', true)->orderBy('name')->get(['id', 'name', 'code']);
+        $medications = Medication::where('is_active', true)->orderBy('name')->get(['id', 'name', 'code']);
 
         return Inertia::render('orders/index', [
             'orders' => $orders,
             'rooms' => $rooms,
+            'medications' => $medications,
             'filters' => $request->only(['status', 'departure_room_id']),
         ]);
     }
@@ -98,7 +100,7 @@ class OrderController extends Controller
         }
 
         return redirect()->route('orders.index')
-            ->with('success', "Commande {$order->reference} créée avec succès.");
+            ->with('success', "Commission {$order->reference} créée avec succès.");
     }
 
     public function show(Order $order): Response
@@ -122,7 +124,7 @@ class OrderController extends Controller
         OrderStatusUpdated::dispatch($order->fresh());
         $this->planner->plan($order->arrivalRoom);
 
-        return back()->with('success', "Commande {$order->reference} marquée comme livrée.");
+        return back()->with('success', "Commission {$order->reference} marquée comme livrée.");
     }
 
     public function cancel(CancelOrderRequest $request, Order $order): RedirectResponse
@@ -139,7 +141,7 @@ class OrderController extends Controller
         OrderStatusUpdated::dispatch($order->fresh());
         $this->planner->plan();
 
-        return back()->with('success', "Commande {$order->reference} annulée.");
+        return back()->with('success', "Commission {$order->reference} annulée.");
     }
 
     public function importExcel(ImportOrderRequest $request): RedirectResponse
@@ -150,7 +152,7 @@ class OrderController extends Controller
         );
         $this->planner->plan();
 
-        return redirect()->route('orders.index')->with('success', 'Commandes importées.');
+        return redirect()->route('orders.index')->with('success', 'Commissions importées.');
     }
 
     public function importOcr(Request $request): JsonResponse

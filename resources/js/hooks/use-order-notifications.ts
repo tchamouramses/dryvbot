@@ -7,18 +7,18 @@ import type { Order } from '@/types';
  */
 export function useOrderNotifications() {
     useEchoChannel<{ order: Order }>('orders', 'OrderCreated', ({ order }) => {
-        toast.info(`Nouvelle commande ${order.reference}`, {
-            description: `${order.departure_room} → ${order.arrival_room}`,
+        toast.info(`Nouvelle commission ${order.reference}`, {
+            description: `${order.departureRoom} → ${order.arrivalRoom}`,
         });
     });
 
     useEchoChannel<{ order: Order }>('orders', 'OrderStatusUpdated', ({ order }) => {
         const messages: Record<string, string> = {
-            delivered: `✅ Commande ${order.reference} livrée`,
-            cancelled: `❌ Commande ${order.reference} annulée`,
-            in_transit: `🚀 Commande ${order.reference} en transit`,
+            delivered: `✅ Commission ${order.reference} livrée`,
+            cancelled: `❌ Commission ${order.reference} annulée`,
+            in_transit: `🚀 Commission ${order.reference} en transit`,
         };
-        const msg = messages[order.status] ?? `Commande ${order.reference} mise à jour`;
+        const msg = messages[order.status] ?? `Commission ${order.reference} mise à jour`;
         toast(msg);
     });
 }
