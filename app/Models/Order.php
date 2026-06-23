@@ -42,8 +42,6 @@ use Illuminate\Support\Str;
     'reference', 'created_by', 'departure_room_id', 'arrival_room_id',
     'expected_delivery_at', 'status', 'planned_sequence', 'content',
     'notes', 'dt_salle_id_depart', 'dt_salle_id_arrivee',
-    'dt_date_depart', 'dt_date_arrivee', 'dt_duree_annee', 'dt_duree_mois',
-    'dt_duree_jour', 'dt_duree_heure', 'dt_duree_minute',
     'cancelled_by', 'cancellation_reason', 'cancelled_at', 'delivered_at',
 ])]
 class Order extends Model
@@ -65,8 +63,6 @@ class Order extends Model
         return [
             'status' => OrderStatus::class,
             'expected_delivery_at' => 'datetime',
-            'dt_date_depart' => 'datetime',
-            'dt_date_arrivee' => 'datetime',
             'cancelled_at' => 'datetime',
             'delivered_at' => 'datetime',
         ];
@@ -94,28 +90,5 @@ class Order extends Model
     public function cancelledBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cancelled_by');
-    }
-
-    /**
-     * @return array{annee: int|null, mois: int|null, jour: int|null, heure: int|null, minute: int|null}
-     */
-    public function getDtDureeAttribute(): array
-    {
-        return [
-            'annee' => $this->dt_duree_annee,
-            'mois' => $this->dt_duree_mois,
-            'jour' => $this->dt_duree_jour,
-            'heure' => $this->dt_duree_heure,
-            'minute' => $this->dt_duree_minute,
-        ];
-    }
-
-    public function getDtDureeInMinutesAttribute(): int
-    {
-        return (($this->dt_duree_annee ?? 0) * 525600)
-            + (($this->dt_duree_mois ?? 0) * 43800)
-            + (($this->dt_duree_jour ?? 0) * 1440)
-            + (($this->dt_duree_heure ?? 0) * 60)
-            + ($this->dt_duree_minute ?? 0);
     }
 }

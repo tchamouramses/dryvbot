@@ -23,7 +23,7 @@ class DeliveryPlanController extends Controller
 
         $rooms = Room::where('is_active', true)->orderBy('name')->get(['id', 'name', 'code']);
 
-        return Inertia::render('manager/delivery-plan', [
+        return Inertia::render('delivery-plan/index', [
             'activePlan' => $activePlan,
             'rooms' => $rooms,
         ]);

@@ -37,13 +37,13 @@ function isDtDataPayload(data: unknown): data is DtDataPayload {
 function getDepartureRoomName(order: Order): string | undefined {
     const legacyOrder = order as Order & LegacyOrderRelations;
 
-    return order.departureRoom?.name ?? legacyOrder.departure_room?.name ?? undefined;
+    return order.departure_room?.name ?? legacyOrder.departure_room?.name ?? undefined;
 }
 
 function getArrivalRoomName(order: Order): string | undefined {
     const legacyOrder = order as Order & LegacyOrderRelations;
 
-    return order.arrivalRoom?.name ?? legacyOrder.arrival_room?.name ?? undefined;
+    return order.arrival_room?.name ?? legacyOrder.arrival_room?.name ?? undefined;
 }
 
 function getCancelledByName(order: Order): string | undefined {

@@ -82,19 +82,18 @@ class OrderController extends Controller
         $order->refresh();
 
         OrderCreated::dispatch($order);
-        $this->planner->plan();
+        // $this->planner->plan();
 
         $nextRoom = $this->dtTaskQueue->popNextRoom();
-
         if ($nextRoom !== null) {
             $this->dtOutboundQueue->push([
                 'type' => 'room_command',
-                'room' => $nextRoom,
+                'room' => $nextRoom->code,
             ]);
 
-            Log::info('Immediate DT room command queued after order creation', [
+            \Log::info('Immediate DT room command queued after order creation', [
                 'order_id' => $order->id,
-                'room' => $nextRoom,
+                'room' => $nextRoom->code,
                 'process' => 'orders.store',
             ]);
         }
@@ -142,6 +141,28 @@ class OrderController extends Controller
         $this->planner->plan();
 
         return back()->with('success', "Commission {$order->reference} annulée.");
+    }
+
+    public function dispatchRemoteSocket(Order $order): RedirectResponse
+    {
+        $order->loadMissing('arrivalRoom');
+
+        if ($order->arrivalRoom === null || trim((string) $order->arrivalRoom->code) === '') {
+            return back()->with('error', "Commission {$order->reference} sans salle d'arrivée.");
+        }
+
+        $this->dtOutboundQueue->push([
+            'type' => 'room_command',
+            'room' => $order->arrivalRoom->code,
+        ]);
+
+        Log::info('Manual DT room command queued from orders listing', [
+            'order_id' => $order->id,
+            'room' => $order->arrivalRoom->code,
+            'process' => 'orders.dispatch-remote-socket',
+        ]);
+
+        return back()->with('success', "Commande DT pour {$order->reference} envoyée en file.");
     }
 
     public function importExcel(ImportOrderRequest $request): RedirectResponse

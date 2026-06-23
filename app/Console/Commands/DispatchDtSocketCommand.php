@@ -15,7 +15,7 @@ class DispatchDtSocketCommand extends Command
 
     public function handle(DtOutboundQueueService $outboundQueue, DtStatusService $statusService): int
     {
-        $address = (string) config('dt.remote_socket.address', '');
+        $address = (string) config('dt.socket.address', '');
 
         if ($address === '') {
             $this->error('DT_REMOTE_SOCKET_ADDRESS is not configured.');
@@ -23,10 +23,10 @@ class DispatchDtSocketCommand extends Command
             return self::FAILURE;
         }
 
-        $connectTimeout = (float) config('dt.remote_socket.connect_timeout', 5);
-        $readTimeout = (int) config('dt.remote_socket.read_timeout', 60);
-        $reconnectDelayMs = (int) config('dt.remote_socket.reconnect_delay_ms', 1000);
-        $idlePollDelayMs = (int) config('dt.remote_socket.idle_poll_delay_ms', 300);
+        $connectTimeout = (float) config('dt.socket.connect_timeout', 5);
+        $readTimeout = (int) config('dt.socket.read_timeout', 60);
+        $reconnectDelayMs = (int) config('dt.socket.reconnect_delay_ms', 1000);
+        $idlePollDelayMs = (int) config('dt.socket.idle_poll_delay_ms', 300);
 
         $this->info("Connecting to remote DT dispatch socket at {$address}...");
 

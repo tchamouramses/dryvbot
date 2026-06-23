@@ -20,7 +20,7 @@ class DeliveryPlannerService
      * Re-plan deliveries from the given current room position.
      * Uses a greedy nearest-neighbor algorithm based on predicted delivery times.
      */
-    public function plan(?Room $currentRoom = null): DeliveryPlan
+    public function plan(Room $currentRoom): DeliveryPlan
     {
         /** @var Collection<int, Order> $pendingOrders */
         $pendingOrders = Order::query()
@@ -36,7 +36,7 @@ class DeliveryPlannerService
         DeliveryPlan::query()->where('status', 'active')->update(['status' => 'completed']);
 
         $plan = DeliveryPlan::create([
-            'current_room_id' => $currentRoom?->id,
+            'current_room_id' => $currentRoom->id,
             'status' => 'active',
             'sequence' => $sequence,
             'estimated_times' => $estimatedTimes,
@@ -57,7 +57,7 @@ class DeliveryPlannerService
      * @param  Collection<int, Order>  $orders
      * @return array<int>
      */
-    private function computeSequence(Collection $orders, ?Room $currentRoom): array
+    private function computeSequence(Collection $orders, Room $currentRoom): array
     {
         if ($orders->isEmpty()) {
             return [];
@@ -65,7 +65,7 @@ class DeliveryPlannerService
 
         $remaining = $orders->keyBy('id');
         $sequence = [];
-        $currentRoomId = $currentRoom?->id;
+        $currentRoomId = $currentRoom->id;
 
         while ($remaining->isNotEmpty()) {
             $bestOrderId = null;
@@ -73,8 +73,9 @@ class DeliveryPlannerService
 
             foreach ($remaining as $order) {
                 $predicted = $this->predictionService->predict(
-                    (string) ($currentRoomId ?? $order->departure_room_id),
-                    (string) $order->arrival_room_id
+                    (string) $currentRoomId,
+                    (string) $order->arrival_room_id,
+                    (string) $order->expected_delivery_at
                 );
 
                 if ($predicted < $bestTime) {
@@ -89,7 +90,7 @@ class DeliveryPlannerService
 
             $sequence[] = $bestOrderId;
             $bestOrder = $remaining->get($bestOrderId);
-            $currentRoomId = $bestOrder?->arrival_room_id;
+            $currentRoomId = $bestOrder->arrival_room_id;
             $remaining->forget($bestOrderId);
         }
 
@@ -113,7 +114,8 @@ class DeliveryPlannerService
 
             $predictedMinutes = $this->predictionService->predict(
                 (string) $order->departure_room_id,
-                (string) $order->arrival_room_id
+                (string) $order->arrival_room_id,
+                (string) $order->expected_delivery_at
             );
 
             $times[(string) $orderId] = [
@@ -121,6 +123,7 @@ class DeliveryPlannerService
                 'predicted_minutes' => $predictedMinutes,
                 'departure_room' => $order->departureRoom?->name,
                 'arrival_room' => $order->arrivalRoom?->name,
+                'expected_delivery_at' => $order->expected_delivery_at,
             ];
         }
 

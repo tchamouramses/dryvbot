@@ -48,13 +48,13 @@ function getCurrentRoom(plan: DeliveryPlan | null): Room | undefined {
 function getDepartureRoomName(order: Order): string {
     const legacyOrder = order as Order & LegacyOrderRelations;
 
-    return order.departureRoom?.name ?? legacyOrder.departure_room?.name ?? '?';
+    return order.departure_room?.name ?? legacyOrder.departure_room?.name ?? '?';
 }
 
 function getArrivalRoomName(order: Order): string {
     const legacyOrder = order as Order & LegacyOrderRelations;
 
-    return order.arrivalRoom?.name ?? legacyOrder.arrival_room?.name ?? '?';
+    return order.arrival_room?.name ?? legacyOrder.arrival_room?.name ?? '?';
 }
 
 type Props = PageProps & {

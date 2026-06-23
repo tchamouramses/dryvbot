@@ -22,16 +22,6 @@ return new class extends Migration
             $table->integer('planned_sequence')->nullable();
             $table->text('content')->nullable();
             $table->text('notes')->nullable();
-            // Digital Twin response data
-            $table->string('dt_salle_id_depart')->nullable();
-            $table->string('dt_salle_id_arrivee')->nullable();
-            $table->dateTime('dt_date_depart')->nullable();
-            $table->dateTime('dt_date_arrivee')->nullable();
-            $table->unsignedSmallInteger('dt_duree_annee')->nullable();
-            $table->unsignedSmallInteger('dt_duree_mois')->nullable();
-            $table->unsignedSmallInteger('dt_duree_jour')->nullable();
-            $table->unsignedSmallInteger('dt_duree_heure')->nullable();
-            $table->unsignedSmallInteger('dt_duree_minute')->nullable();
             // Cancellation
             $table->foreignId('cancelled_by')->nullable()->constrained('users')->nullOnDelete();
             $table->text('cancellation_reason')->nullable();

@@ -1,15 +1,16 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { useState, type ReactNode } from 'react';
-import { Plus, Search, Filter, Eye, FileSpreadsheet, FileScan, Package } from 'lucide-react';
+import { Plus, Search, Filter, Eye, FileSpreadsheet, FileScan, Package, Send } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { useState } from 'react';
+import * as ordersRoute from '@/actions/App/Http/Controllers/OrderController';
 import { OrderStatusBadge } from '@/components/order-status-badge';
-import { useEchoChannel } from '@/hooks/use-echo';
-import { useFlashToast } from '@/hooks/use-flash-toast';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Badge } from '@/components/ui/badge';
-import * as ordersRoute from '@/actions/App/Http/Controllers/OrderController';
+import { useEchoChannel } from '@/hooks/use-echo';
+import { useFlashToast } from '@/hooks/use-flash-toast';
 import type { Auth, Medication, Order, Room, PageProps, PaginatedData } from '@/types';
 
 type RealtimeOrderPayload = {
@@ -28,13 +29,13 @@ function isRealtimeOrderPayload(data: unknown): data is RealtimeOrderPayload {
 function getDepartureRoomName(order: Order): string {
     const legacyOrder = order as Order & LegacyOrderRelations;
 
-    return order.departureRoom?.name ?? legacyOrder.departure_room?.name ?? '—';
+    return order.departure_room?.name ?? legacyOrder.departure_room?.name ?? '—';
 }
 
 function getArrivalRoomName(order: Order): string {
     const legacyOrder = order as Order & LegacyOrderRelations;
 
-    return order.arrivalRoom?.name ?? legacyOrder.arrival_room?.name ?? '—';
+    return order.arrival_room?.name ?? legacyOrder.arrival_room?.name ?? '—';
 }
 
 type Props = PageProps & {
@@ -60,6 +61,7 @@ export default function OrdersIndex({ orders: initialOrders, rooms, medications,
     const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [ocrLoading, setOcrLoading] = useState(false);
+    const [dispatchingOrderId, setDispatchingOrderId] = useState<number | null>(null);
     const [excelInputId] = useState('bulk-excel-import');
     const [ocrInputId] = useState('bulk-ocr-import');
     const {
@@ -139,9 +141,21 @@ export default function OrdersIndex({ orders: initialOrders, rooms, medications,
         });
     }
 
+    function handleDispatchToDt(orderId: number) {
+        setDispatchingOrderId(orderId);
+
+        router.post(ordersRoute.dispatchRemoteSocket.url({ order: orderId }), {}, {
+            preserveScroll: true,
+            onFinish: () => setDispatchingOrderId(null),
+        });
+    }
+
     async function handleExcelImport(e: React.ChangeEvent<HTMLInputElement>) {
         const file = e.target.files?.[0];
-        if (!file) return;
+
+        if (!file) {
+            return;
+        }
 
         const formData = new FormData();
         formData.append('file', file);
@@ -159,9 +173,13 @@ export default function OrdersIndex({ orders: initialOrders, rooms, medications,
 
     async function handleOcrImport(e: React.ChangeEvent<HTMLInputElement>) {
         const file = e.target.files?.[0];
-        if (!file) return;
+
+        if (!file) {
+            return;
+        }
 
         setOcrLoading(true);
+
         try {
             const formData = new FormData();
             formData.append('file', file);
@@ -339,9 +357,23 @@ export default function OrdersIndex({ orders: initialOrders, rooms, medications,
                                                 </TableCell>
                                             )}
                                             <TableCell className="text-right">
-                                                <Button variant="ghost" size="sm" onClick={() => setSelectedOrder(order)}>
-                                                    <Eye className="h-4 w-4" />
-                                                </Button>
+                                                <div className="flex items-center justify-end gap-2">
+                                                    {isManager && (
+                                                        <Button
+                                                            type="button"
+                                                            variant="outline"
+                                                            size="sm"
+                                                            disabled={dispatchingOrderId === order.id}
+                                                            onClick={() => handleDispatchToDt(order.id)}
+                                                        >
+                                                            <Send className="mr-1.5 h-4 w-4" />
+                                                            {dispatchingOrderId === order.id ? 'Envoi...' : 'Envoyer au DT'}
+                                                        </Button>
+                                                    )}
+                                                    <Button variant="ghost" size="sm" onClick={() => setSelectedOrder(order)}>
+                                                        <Eye className="h-4 w-4" />
+                                                    </Button>
+                                                </div>
                                             </TableCell>
                                         </TableRow>
                                     ))

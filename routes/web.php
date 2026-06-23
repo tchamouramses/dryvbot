@@ -27,6 +27,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::middleware('role:manager')->group(function () {
         Route::post('/orders/{order}/deliver', [OrderController::class, 'deliver'])->name('orders.deliver');
         Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
+        Route::post('/orders/{order}/dispatch-remote-socket', [OrderController::class, 'dispatchRemoteSocket'])->name('orders.dispatch-remote-socket');
         Route::get('/delivery-plan', [DeliveryPlanController::class, 'index'])->name('delivery-plan.index');
         Route::post('/delivery-plan/replan', [DeliveryPlanController::class, 'replan'])->name('delivery-plan.replan');
         Route::apiResource('rooms', RoomController::class)->except('show');

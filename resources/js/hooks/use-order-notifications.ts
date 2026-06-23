@@ -8,7 +8,7 @@ import type { Order } from '@/types';
 export function useOrderNotifications() {
     useEchoChannel<{ order: Order }>('orders', 'OrderCreated', ({ order }) => {
         toast.info(`Nouvelle commission ${order.reference}`, {
-            description: `${order.departureRoom} → ${order.arrivalRoom}`,
+            description: `${order.departure_room} → ${order.arrival_room}`,
         });
     });
 

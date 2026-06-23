@@ -104,7 +104,7 @@ export default function PharmacyDashboard({ stats: initialStats, myOrders: initi
                                     <tr key={order.id} className="hover:bg-gray-50 dark:hover:bg-sidebar-accent/20 cursor-pointer" onClick={() => router.visit(`/orders/${order.id}`)}>
                                         <td className="px-4 py-3 font-mono text-xs">{order.reference}</td>
                                         <td className="px-4 py-3">
-                                            {order.departureRoom?.name} → {order.arrivalRoom?.name}
+                                            {order.departure_room?.name} → {order.arrival_room?.name}
                                         </td>
                                         <td className="px-4 py-3 text-gray-600 dark:text-gray-400">
                                             {new Date(order.expected_delivery_at).toLocaleString('fr-FR')}

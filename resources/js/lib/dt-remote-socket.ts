@@ -43,6 +43,8 @@ function handleMessage(rawData: unknown): void {
 
     try {
         const payload = JSON.parse(rawData) as DtRemoteMessage;
+        console.log(payload);
+        
 
         window.dispatchEvent(
             new CustomEvent<DtRemoteMessage>('dt:remote-message', {
@@ -75,6 +77,7 @@ function connect(): void {
         // Bootstrap queries expected by the remote DT server.
         sendJson({ type: 'list_rooms' });
         sendJson({ type: 'get_status' });
+        // sendJson({ type: 'room_command', room: 'salle_102' });
     });
 
     socket.addEventListener('message', (event: MessageEvent) => {
