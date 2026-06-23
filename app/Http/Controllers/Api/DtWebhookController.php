@@ -23,6 +23,7 @@ class DtWebhookController extends Controller
      */
     public function receive(Request $request): JsonResponse
     {
+        \Log::info('Received DT webhook data', ['payload' => $request->all()]);
         $data = $request->validate([
             'order_id'          => ['required', 'exists:orders,id'],
             'salle_id_depart'   => ['required', 'string'],

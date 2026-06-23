@@ -82,7 +82,6 @@ class OrderController extends Controller
         $order->refresh();
 
         OrderCreated::dispatch($order);
-        // $this->planner->plan();
 
         $nextRoom = $this->dtTaskQueue->popNextRoom();
         if ($nextRoom !== null) {
@@ -113,6 +112,7 @@ class OrderController extends Controller
 
     public function deliver(Order $order): RedirectResponse
     {
+        \Log::info('Marking order as delivered', ['order' => $order]);
         abort_unless($order->status === OrderStatus::InTransit, 403);
 
         $order->update([
@@ -138,7 +138,6 @@ class OrderController extends Controller
         ]);
 
         OrderStatusUpdated::dispatch($order->fresh());
-        $this->planner->plan();
 
         return back()->with('success', "Commission {$order->reference} annulée.");
     }
@@ -156,11 +155,8 @@ class OrderController extends Controller
             'room' => $order->arrivalRoom->code,
         ]);
 
-        Log::info('Manual DT room command queued from orders listing', [
-            'order_id' => $order->id,
-            'room' => $order->arrivalRoom->code,
-            'process' => 'orders.dispatch-remote-socket',
-        ]);
+        // declencher le 1er planificateur a partir du point de livraison de la commande de la derniere commande sinon de la pharmacie
+        
 
         return back()->with('success', "Commande DT pour {$order->reference} envoyée en file.");
     }
@@ -171,7 +167,6 @@ class OrderController extends Controller
             new OrderImport($request->user()->id),
             $request->file('file')
         );
-        $this->planner->plan();
 
         return redirect()->route('orders.index')->with('success', 'Commissions importées.');
     }
