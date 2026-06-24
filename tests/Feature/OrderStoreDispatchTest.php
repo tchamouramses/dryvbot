@@ -8,7 +8,7 @@ use App\Services\DtOutboundQueueService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
 
-it('queues an immediate DT room command when a pharmacist creates an order', function () {
+it('does not queue DT room command when a pharmacist creates an order', function () {
     Event::fake([OrderCreated::class]);
 
     $pharmacist = User::factory()->pharmacist()->create();
@@ -56,7 +56,5 @@ it('queues an immediate DT room command when a pharmacist creates an order', fun
     $outboundQueue = app(DtOutboundQueueService::class);
     $messages = $outboundQueue->all();
 
-    expect($messages)->toHaveCount(1)
-        ->and($messages[0]['type'] ?? null)->toBe('room_command')
-        ->and($messages[0]['room'] ?? null)->toBe($arrivalRoom->code);
+    expect($messages)->toBe([]);
 });

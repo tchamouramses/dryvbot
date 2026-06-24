@@ -1,12 +1,13 @@
 <?php
 
+use App\Http\Controllers\Api\DtWebhookController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeliveryPlanController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\RoomController;
 use Illuminate\Support\Facades\Route;
 
-Route::post('/api/dt/webhook', [\App\Http\Controllers\Api\DtWebhookController::class, 'receive'])
+Route::post('/api/dt/webhook', [DtWebhookController::class, 'receive'])
     ->name('dt.webhook');
 
 Route::inertia('/', 'welcome')->name('home');
@@ -20,6 +21,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::middleware('role:pharmacist')->group(function () {
         Route::post('/orders', [OrderController::class, 'store'])->name('orders.store');
+        Route::post('/orders/initialize-planning', [OrderController::class, 'initializePlanning'])->name('orders.initialize-planning');
         Route::post('/orders/import/excel', [OrderController::class, 'importExcel'])->name('orders.import.excel');
         Route::post('/orders/import/ocr', [OrderController::class, 'importOcr'])->name('orders.import.ocr');
     });

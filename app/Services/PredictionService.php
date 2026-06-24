@@ -11,37 +11,37 @@ class PredictionService
 
     public function __construct()
     {
-        $this->baseUrl = config('services.prediction.url', 'http://localhost:8001');
+        $this->baseUrl = config('services.prediction.url');
     }
 
     /**
      * Get the predicted delivery time (in minutes) between two rooms.
      * Falls back to a default heuristic if the prediction service is unavailable.
      */
-    public function predict(string $fromRoomId, string $toRoomId): int
+    public function predict(string $roomDepartureCode, string $roomArrivalCode, string $departureTime): int
     {
         try {
             $response = Http::timeout(3)->post("{$this->baseUrl}/predict", [
-                'from_room_id' => $fromRoomId,
-                'to_room_id' => $toRoomId,
+                'room_departure_id' => $roomDepartureCode,
+                'room_arrival_id' => $roomArrivalCode,
+                'departure_time' => $departureTime 
             ]);
 
             if ($response->successful()) {
-                return (int) $response->json('predicted_minutes', 5);
+                return (int) $response->json('predicted_duration_s', 5);
             }
         } catch (\Throwable $e) {
             Log::warning('Prediction service unavailable, using fallback', ['error' => $e->getMessage()]);
         }
 
-        return $this->fallbackPrediction($fromRoomId, $toRoomId);
+        return $this->fallbackPrediction($roomDepartureCode, $roomArrivalCode);
     }
 
     /**
      * Simple heuristic fallback: 5 minutes base + up to 10 minutes based on room IDs.
      */
-    private function fallbackPrediction(string $fromRoomId, string $toRoomId): int
+    private function fallbackPrediction(string $roomDepartureCode, string $roomArrivalCode): int
     {
-        $diff = abs((int) $fromRoomId - (int) $toRoomId);
-        return max(2, min(30, 5 + $diff));
+        return 20;
     }
 }

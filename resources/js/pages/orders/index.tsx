@@ -62,6 +62,7 @@ export default function OrdersIndex({ orders: initialOrders, rooms, medications,
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [ocrLoading, setOcrLoading] = useState(false);
     const [dispatchingOrderId, setDispatchingOrderId] = useState<number | null>(null);
+    const [initializingPlanning, setInitializingPlanning] = useState(false);
     const [excelInputId] = useState('bulk-excel-import');
     const [ocrInputId] = useState('bulk-ocr-import');
     const {
@@ -150,6 +151,15 @@ export default function OrdersIndex({ orders: initialOrders, rooms, medications,
         });
     }
 
+    function handleInitializePlanning() {
+        setInitializingPlanning(true);
+
+        router.post(ordersRoute.initializePlanning.url(), {}, {
+            preserveScroll: true,
+            onFinish: () => setInitializingPlanning(false),
+        });
+    }
+
     async function handleExcelImport(e: React.ChangeEvent<HTMLInputElement>) {
         const file = e.target.files?.[0];
 
@@ -214,6 +224,16 @@ export default function OrdersIndex({ orders: initialOrders, rooms, medications,
                     <div className="flex items-center gap-2">
                         {!isManager && (
                             <>
+                                <Button
+                                    type="button"
+                                    variant="default"
+                                    disabled={initializingPlanning}
+                                    onClick={handleInitializePlanning}
+                                >
+                                    <Send className="mr-2 h-4 w-4" />
+                                    {initializingPlanning ? 'Initialisation...' : 'Planifier'}
+                                </Button>
+
                                 <input
                                     id={excelInputId}
                                     type="file"
@@ -252,7 +272,7 @@ export default function OrdersIndex({ orders: initialOrders, rooms, medications,
                         {!isManager && (
                             <Button type="button" onClick={() => setShowCreateModal(true)}>
                                 <Plus className="mr-2 h-4 w-4" />
-                                Nouvelle commission
+                                Commission
                             </Button>
                         )}
                     </div>

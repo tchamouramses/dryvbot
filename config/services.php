@@ -36,7 +36,7 @@ return [
     ],
 
     'prediction' => [
-        'url' => env('PREDICTION_SERVICE_URL', 'http://localhost:8001'),
+        'url' => env('PREDICTION_SERVICE_URL', 'http://127.0.0.1:8001'),
     ],
 
 ];

@@ -14,12 +14,11 @@ use App\Models\Order;
 use App\Models\Room;
 use App\Services\DeliveryPlannerService;
 use App\Services\DtOutboundQueueService;
-use App\Services\DtTaskQueueService;
 use App\Services\OcrService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
 use Maatwebsite\Excel\Facades\Excel;
@@ -29,7 +28,6 @@ class OrderController extends Controller
     public function __construct(
         private readonly DeliveryPlannerService $planner,
         private readonly OcrService $ocr,
-        private readonly DtTaskQueueService $dtTaskQueue,
         private readonly DtOutboundQueueService $dtOutboundQueue,
     ) {}
 
@@ -69,36 +67,68 @@ class OrderController extends Controller
     public function store(StoreOrderRequest $request): RedirectResponse
     {
         $data = $request->validated();
-        $defaultDepartureRoomId = Room::where('code', 'salle_pharmacie')->value('id');
         $medicationNames = Medication::whereIn('id', $data['medication_ids'])->orderBy('name')->pluck('name')->all();
 
         $data['created_by'] = $request->user()->id;
-        $data['departure_room_id'] = $defaultDepartureRoomId;
         $data['content'] = implode(', ', $medicationNames);
         unset($data['medication_ids']);
 
         $order = Order::create($data);
-        $order->load(['departureRoom', 'arrivalRoom']);
         $order->refresh();
+        $order->load(['arrivalRoom']);
 
         OrderCreated::dispatch($order);
 
-        $nextRoom = $this->dtTaskQueue->popNextRoom();
-        if ($nextRoom !== null) {
+        return redirect()->route('orders.index')
+            ->with('success', "Commission {$order->reference} créée avec succès.");
+    }
+
+    public function initializePlanning(): RedirectResponse
+    {
+        $activePlan = $this->planner->getActivePlan();
+
+        if ($activePlan !== null && $this->planner->hasRemainingOrders($activePlan)) {
+            return back()->with('error', 'Un lot de livraisons est déjà en cours.');
+        }
+
+        $plan = $this->planner->initializeBatchPlan(now(), DeliveryPlannerService::BATCH_WINDOW_MINUTES);
+
+        \Log::info('Batch plan initialized', ['plan' => $plan]);
+        if ($plan === null) {
+            return back()->with('error', 'Aucune commande en attente dans la fenêtre de 15 minutes autour de maintenant.');
+        }
+
+        $pharmacyRoom = $this->planner->getPharmacyRoom();
+
+        if ($pharmacyRoom === null) {
+            return back()->with('error', 'Salle pharmacie introuvable (code: salle_pharmacie).');
+        }
+
+        $lastStatusPayload = Cache::get('dt:last_status_payload');
+        $robotIsIdle = is_array($lastStatusPayload)
+            && strtolower((string) ($lastStatusPayload['state'] ?? '')) === 'idle';
+
+        if ($robotIsIdle) {
             $this->dtOutboundQueue->push([
                 'type' => 'room_command',
-                'room' => $nextRoom->code,
+                'room' => $pharmacyRoom->code,
             ]);
 
-            \Log::info('Immediate DT room command queued after order creation', [
-                'order_id' => $order->id,
-                'room' => $nextRoom->code,
-                'process' => 'orders.store',
+            \Log::info('Batch initialization queued immediate pharmacy command', [
+                'plan_id' => $plan->id,
+                'room' => $pharmacyRoom->code,
+                'last_status' => $lastStatusPayload,
+                'process' => 'orders.initializePlanning',
+            ]);
+        } else {
+            \Log::info('Batch initialization waiting for idle status to queue pharmacy command', [
+                'plan_id' => $plan->id,
+                'last_status' => $lastStatusPayload,
+                'process' => 'orders.initializePlanning',
             ]);
         }
 
-        return redirect()->route('orders.index')
-            ->with('success', "Commission {$order->reference} créée avec succès.");
+        return back()->with('success', 'Planification initialisée. Le lot est figé jusqu\'à la fin de ses commandes.');
     }
 
     public function show(Order $order): Response
@@ -156,7 +186,6 @@ class OrderController extends Controller
         ]);
 
         // declencher le 1er planificateur a partir du point de livraison de la commande de la derniere commande sinon de la pharmacie
-        
 
         return back()->with('success', "Commande DT pour {$order->reference} envoyée en file.");
     }
