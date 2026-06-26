@@ -17,6 +17,7 @@ class StoreOrderRequest extends FormRequest
         return [
             'arrival_room_id' => ['required', 'exists:rooms,id'],
             'expected_delivery_at' => ['required', 'date'],
+            'is_critical' => ['sometimes', 'boolean'],
             'medication_ids' => ['required', 'array', 'min:1'],
             'medication_ids.*' => ['integer', 'exists:medications,id'],
             'notes' => ['nullable', 'string', 'max:1000'],

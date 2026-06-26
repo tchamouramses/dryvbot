@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\DeliveryPlan;
+use App\Models\Order;
 use App\Models\Room;
 use App\Services\DeliveryPlannerService;
 use Illuminate\Http\JsonResponse;
@@ -21,10 +22,39 @@ class DeliveryPlanController extends Controller
             ->latest()
             ->first();
 
+        $queuedPlans = DeliveryPlan::query()
+            ->where('status', 'queued')
+            ->with('currentRoom')
+            ->orderByDesc('is_critical')
+            ->oldest('id')
+            ->get();
+
+        $orders = collect();
+
+        if ($activePlan !== null && is_array($activePlan->sequence) && $activePlan->sequence !== []) {
+            $orderIds = collect($activePlan->sequence)
+                ->map(static fn (mixed $value): int => (int) $value)
+                ->filter(static fn (int $value): bool => $value > 0)
+                ->values();
+
+            $ordersById = Order::query()
+                ->whereIn('id', $orderIds)
+                ->with(['departureRoom', 'arrivalRoom'])
+                ->get()
+                ->keyBy('id');
+
+            $orders = $orderIds
+                ->map(static fn (int $orderId): ?Order => $ordersById->get($orderId))
+                ->filter()
+                ->values();
+        }
+
         $rooms = Room::where('is_active', true)->orderBy('name')->get(['id', 'name', 'code']);
 
         return Inertia::render('delivery-plan/index', [
-            'activePlan' => $activePlan,
+            'plan' => $activePlan,
+            'orders' => $orders,
+            'queuedPlans' => $queuedPlans,
             'rooms' => $rooms,
         ]);
     }
@@ -32,7 +62,17 @@ class DeliveryPlanController extends Controller
     public function replan(Request $request): JsonResponse
     {
         $roomId = $request->integer('current_room_id', 0);
-        $currentRoom = $roomId ? Room::find($roomId) : null;
+        $activePlan = $this->planner->getActivePlan();
+
+        $currentRoom = $roomId
+            ? Room::find($roomId)
+            : ($activePlan?->currentRoom ?? $this->planner->getStartRoom());
+
+        if ($currentRoom === null) {
+            return response()->json([
+                'message' => 'Impossible de replanifier sans salle courante.',
+            ], 422);
+        }
 
         $plan = $this->planner->plan($currentRoom);
 

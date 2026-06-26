@@ -5,6 +5,7 @@ import { OrderStatusBadge } from '@/components/order-status-badge';
 import { useEchoChannel } from '@/hooks/use-echo';
 import { useFlashToast } from '@/hooks/use-flash-toast';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import * as planRoute from '@/actions/App/Http/Controllers/DeliveryPlanController';
 import type { DeliveryPlan, Order, PageProps, Room } from '@/types';
@@ -60,9 +61,10 @@ function getArrivalRoomName(order: Order): string {
 type Props = PageProps & {
     plan: DeliveryPlan | null;
     orders: Order[];
+    queuedPlans: DeliveryPlan[];
 };
 
-export default function DeliveryPlanIndex({ plan: initialPlan, orders: initialOrders }: Props) {
+export default function DeliveryPlanIndex({ plan: initialPlan, orders: initialOrders, queuedPlans }: Props) {
     const [plan, setPlan] = useState(initialPlan);
     const [orders, setOrders] = useState(initialOrders);
     const [replanning, setReplanning] = useState(false);
@@ -71,11 +73,11 @@ export default function DeliveryPlanIndex({ plan: initialPlan, orders: initialOr
 
     useEchoChannel('delivery-plan', {
         DeliveryPlanUpdated: (data: unknown) => {
-            if (!isDeliveryPlanPayload(data)) {
-                return;
+            if (isDeliveryPlanPayload(data)) {
+                setPlan(data.plan);
             }
 
-            setPlan(data.plan);
+            router.reload({ only: ['orders', 'queuedPlans'] });
         },
     });
 
@@ -126,6 +128,13 @@ export default function DeliveryPlanIndex({ plan: initialPlan, orders: initialOr
                         <p className="text-muted-foreground">
                             Séquence optimisée des livraisons en cours
                         </p>
+                        {plan && (
+                            <div className="mt-2">
+                                <Badge variant={plan.is_critical ? 'destructive' : 'secondary'}>
+                                    {plan.is_critical ? 'Plan critique' : 'Plan standard'}
+                                </Badge>
+                            </div>
+                        )}
                     </div>
                     <Button onClick={handleReplan} disabled={replanning} variant="outline">
                         <RefreshCw className={`mr-2 h-4 w-4 ${replanning ? 'animate-spin' : ''}`} />
@@ -147,6 +156,21 @@ export default function DeliveryPlanIndex({ plan: initialPlan, orders: initialOr
                                     Mis à jour le {new Date(plan.updated_at).toLocaleString('fr-FR')}
                                 </p>
                             )}
+                        </CardContent>
+                    </Card>
+                )}
+
+                {queuedPlans.length > 0 && (
+                    <Card>
+                        <CardContent className="py-4">
+                            <p className="mb-2 text-sm font-semibold">Plans en attente</p>
+                            <ul className="space-y-1 text-sm text-muted-foreground">
+                                {queuedPlans.map((queuedPlan) => (
+                                    <li key={queuedPlan.id}>
+                                        Plan #{queuedPlan.id} - {queuedPlan.is_critical ? 'Critique' : 'Standard'} ({queuedPlan.sequence.length} commissions)
+                                    </li>
+                                ))}
+                            </ul>
                         </CardContent>
                     </Card>
                 )}

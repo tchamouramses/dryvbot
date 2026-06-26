@@ -1,5 +1,5 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { Plus, Search, Filter, Eye, FileSpreadsheet, FileScan, Package, Send } from 'lucide-react';
+import { AlertTriangle, Plus, Search, Filter, Eye, FileSpreadsheet, FileScan, Package, Send } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import * as ordersRoute from '@/actions/App/Http/Controllers/OrderController';
@@ -52,6 +52,7 @@ type Props = PageProps & {
 type OrderFormData = {
     arrival_room_id: string;
     expected_delivery_at: string;
+    is_critical: boolean;
     medication_ids: number[];
     notes: string;
 };
@@ -75,6 +76,7 @@ export default function OrdersIndex({ orders: initialOrders, rooms, medications,
     } = useForm<OrderFormData>({
         arrival_room_id: '',
         expected_delivery_at: '',
+        is_critical: false,
         medication_ids: [],
         notes: '',
     });
@@ -334,6 +336,7 @@ export default function OrdersIndex({ orders: initialOrders, rooms, medications,
                                     <TableHead>Départ</TableHead>
                                     <TableHead>Arrivée</TableHead>
                                     <TableHead>Date prévue</TableHead>
+                                    <TableHead>Priorité</TableHead>
                                     <TableHead>Statut</TableHead>
                                     {isManager && <TableHead>Pharmacien</TableHead>}
                                     <TableHead className="text-right">Actions</TableHead>
@@ -342,7 +345,7 @@ export default function OrdersIndex({ orders: initialOrders, rooms, medications,
                             <TableBody>
                                 {orders.data.length === 0 ? (
                                     <TableRow>
-                                        <TableCell colSpan={isManager ? 7 : 6} className="py-12 text-center text-muted-foreground">
+                                        <TableCell colSpan={isManager ? 8 : 7} className="py-12 text-center text-muted-foreground">
                                             <Package className="mx-auto mb-3 h-10 w-10 opacity-30" />
                                             Aucune commission trouvée
                                         </TableCell>
@@ -367,6 +370,16 @@ export default function OrdersIndex({ orders: initialOrders, rooms, medications,
                                                         timeStyle: 'short',
                                                     })
                                                     : '—'}
+                                            </TableCell>
+                                            <TableCell>
+                                                {order.is_critical ? (
+                                                    <Badge variant="destructive" className="gap-1">
+                                                        <AlertTriangle className="h-3.5 w-3.5" />
+                                                        Critique
+                                                    </Badge>
+                                                ) : (
+                                                    <Badge variant="secondary">Standard</Badge>
+                                                )}
                                             </TableCell>
                                             <TableCell>
                                                 <OrderStatusBadge status={order.status} />
@@ -430,6 +443,12 @@ export default function OrdersIndex({ orders: initialOrders, rooms, medications,
 
                                 <div className="grid gap-4 sm:grid-cols-2">
                                     <Info label="Statut" value={<OrderStatusBadge status={selectedOrder.status} />} />
+                                    <Info
+                                        label="Priorité"
+                                        value={selectedOrder.is_critical
+                                            ? <Badge variant="destructive">Critique</Badge>
+                                            : <Badge variant="secondary">Standard</Badge>}
+                                    />
                                     <Info label="Séquence" value={selectedOrder.planned_sequence ? `#${selectedOrder.planned_sequence}` : '—'} />
                                     <Info label="Salle de départ" value={getDepartureRoomName(selectedOrder)} />
                                     <Info label="Salle d'arrivée" value={getArrivalRoomName(selectedOrder)} />
@@ -512,6 +531,16 @@ export default function OrdersIndex({ orders: initialOrders, rooms, medications,
                                     <p className="text-sm text-destructive">{createErrors.expected_delivery_at}</p>
                                 )}
                             </div>
+
+                            <label className="flex items-center gap-2 rounded-md border p-3 text-sm">
+                                <input
+                                    type="checkbox"
+                                    checked={createData.is_critical}
+                                    onChange={(e) => setCreateData('is_critical', e.target.checked)}
+                                    className="h-4 w-4"
+                                />
+                                <span className="font-medium">Commission critique</span>
+                            </label>
 
                             <div className="space-y-2">
                                 <p className="text-sm font-medium">

@@ -77,6 +77,11 @@ class DeliveryPlannerService
             $this->completePlan($activePlan, null);
         }
 
+        // Any stale queued plans belong to a previous planning cycle.
+        DeliveryPlan::query()
+            ->where('status', 'queued')
+            ->update(['status' => 'completed']);
+
         $startRoom = $this->getStartRoom();
 
         if ($startRoom === null) {
@@ -92,6 +97,7 @@ class DeliveryPlannerService
             ->where('status', OrderStatus::Pending->value)
             //->whereBetween('expected_delivery_at', [$from, $to])
             ->with(['departureRoom', 'arrivalRoom'])
+            ->orderByDesc('is_critical')
             ->orderBy('expected_delivery_at')
             ->get();
 
@@ -99,22 +105,41 @@ class DeliveryPlannerService
             return null;
         }
 
-        $sequence = $this->computeSequence($pendingOrders, $startRoom);
+        /** @var Collection<int, Order> $criticalOrders */
+        $criticalOrders = $pendingOrders
+            ->filter(static fn (Order $order): bool => $order->is_critical)
+            ->values();
 
-        if ($sequence === []) {
+        /** @var Collection<int, Order> $nonCriticalOrders */
+        $nonCriticalOrders = $pendingOrders
+            ->filter(static fn (Order $order): bool => ! $order->is_critical)
+            ->values();
+
+        $criticalPlan = $this->createPlanFromOrders(
+            orders: $criticalOrders,
+            startRoom: $startRoom,
+            status: 'active',
+            isCritical: true,
+            sequenceOffset: 0,
+        );
+
+        $criticalCount = $criticalPlan !== null
+            ? count($this->sequenceOrderIds($criticalPlan))
+            : 0;
+
+        $nonCriticalPlan = $this->createPlanFromOrders(
+            orders: $nonCriticalOrders,
+            startRoom: $startRoom,
+            status: $criticalPlan !== null ? 'queued' : 'active',
+            isCritical: false,
+            sequenceOffset: $criticalCount,
+        );
+
+        $plan = $criticalPlan ?? $nonCriticalPlan;
+
+        if ($plan === null) {
             return null;
         }
-
-        $estimatedTimes = $this->computeEstimatedTimesFromRoom($sequence, $pendingOrders, $startRoom);
-
-        $plan = DeliveryPlan::query()->create([
-            'current_room_id' => $startRoom->id,
-            'status' => 'active',
-            'sequence' => $sequence,
-            'estimated_times' => $estimatedTimes,
-        ]);
-
-        $this->syncOrderSequence($sequence, $pendingOrders, $startRoom);
 
         DeliveryPlanUpdated::dispatch($plan->fresh());
         $this->dtTaskQueue->refreshFromActivePlan();
@@ -128,10 +153,46 @@ class DeliveryPlannerService
      */
     public function plan(Room $currentRoom): DeliveryPlan
     {
+        $activePlan = $this->getActivePlan();
+
+        if ($activePlan !== null) {
+            $activeOrderIds = $this->sequenceOrderIds($activePlan);
+
+            /** @var Collection<int, Order> $pendingOrders */
+            $pendingOrders = Order::query()
+                ->whereIn('id', $activeOrderIds)
+                ->whereIn('status', [OrderStatus::Pending->value, OrderStatus::InTransit->value])
+                ->with(['departureRoom', 'arrivalRoom'])
+                ->orderBy('planned_sequence')
+                ->orderBy('expected_delivery_at')
+                ->get();
+
+            if ($pendingOrders->isEmpty()) {
+                return $activePlan;
+            }
+
+            $sequence = $this->computeSequence($pendingOrders, $currentRoom);
+            $estimatedTimes = $this->computeEstimatedTimesFromRoom($sequence, $pendingOrders, $currentRoom);
+
+            $activePlan->update([
+                'current_room_id' => $currentRoom->id,
+                'sequence' => $sequence,
+                'estimated_times' => $estimatedTimes,
+            ]);
+
+            $this->syncOrderSequence($sequence, $pendingOrders, $currentRoom);
+
+            DeliveryPlanUpdated::dispatch($activePlan->fresh());
+            $this->dtTaskQueue->refreshFromActivePlan();
+
+            return $activePlan->fresh();
+        }
+
         /** @var Collection<int, Order> $pendingOrders */
         $pendingOrders = Order::query()
             ->whereIn('status', [OrderStatus::Pending->value, OrderStatus::InTransit->value])
             ->with(['departureRoom', 'arrivalRoom'])
+            ->orderByDesc('is_critical')
             ->orderBy('expected_delivery_at')
             ->get();
 
@@ -144,6 +205,7 @@ class DeliveryPlannerService
         $plan = DeliveryPlan::create([
             'current_room_id' => $currentRoom->id,
             'status' => 'active',
+            'is_critical' => (bool) $pendingOrders->first()?->is_critical,
             'sequence' => $sequence,
             'estimated_times' => $estimatedTimes,
         ]);
@@ -154,6 +216,36 @@ class DeliveryPlannerService
         $this->dtTaskQueue->refreshFromActivePlan();
 
         return $plan;
+    }
+
+    public function getNextQueuedPlan(): ?DeliveryPlan
+    {
+        return DeliveryPlan::query()
+            ->where('status', 'queued')
+            ->orderByDesc('is_critical')
+            ->oldest('id')
+            ->first();
+    }
+
+    public function activateNextQueuedPlan(Room $currentRoom): ?DeliveryPlan
+    {
+        $nextPlan = $this->getNextQueuedPlan();
+
+        if ($nextPlan === null) {
+            return null;
+        }
+
+        $nextPlan->update([
+            'status' => 'active',
+            'current_room_id' => $currentRoom->id,
+        ]);
+
+        $freshPlan = $nextPlan->fresh();
+
+        DeliveryPlanUpdated::dispatch($freshPlan);
+        $this->dtTaskQueue->refreshFromActivePlan();
+
+        return $freshPlan;
     }
 
     public function recalculateRemainingSequence(DeliveryPlan $plan, Room $currentRoom): DeliveryPlan
@@ -372,6 +464,58 @@ class DeliveryPlannerService
             // }
 
             $order->update($updatePayload);
+        }
+    }
+
+    /**
+     * @param  Collection<int, Order>  $orders
+     */
+    private function createPlanFromOrders(Collection $orders, Room $startRoom, string $status, bool $isCritical, int $sequenceOffset = 0): ?DeliveryPlan
+    {
+        if ($orders->isEmpty()) {
+            return null;
+        }
+
+        $sequence = $this->computeSequence($orders, $startRoom);
+
+        if ($sequence === []) {
+            return null;
+        }
+
+        $estimatedTimes = $this->computeEstimatedTimesFromRoom($sequence, $orders, $startRoom);
+
+        $plan = DeliveryPlan::query()->create([
+            'current_room_id' => $startRoom->id,
+            'status' => $status,
+            'is_critical' => $isCritical,
+            'sequence' => $sequence,
+            'estimated_times' => $estimatedTimes,
+        ]);
+
+        $this->syncOrderSequenceWithOffset($sequence, $orders, $sequenceOffset);
+
+        return $plan;
+    }
+
+    /**
+     * @param  array<int>  $sequence
+     * @param  Collection<int, Order>  $orders
+     */
+    private function syncOrderSequenceWithOffset(array $sequence, Collection $orders, int $sequenceOffset): void
+    {
+        $ordersById = $orders->keyBy('id');
+
+        foreach ($sequence as $position => $orderId) {
+            /** @var Order|null $order */
+            $order = $ordersById->get($orderId);
+
+            if ($order === null) {
+                continue;
+            }
+
+            $order->update([
+                'planned_sequence' => $position + 1 + $sequenceOffset,
+            ]);
         }
     }
 

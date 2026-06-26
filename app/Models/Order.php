@@ -19,6 +19,7 @@ use Illuminate\Support\Str;
  * @property int $arrival_room_id
  * @property Carbon $expected_delivery_at
  * @property OrderStatus $status
+ * @property bool $is_critical
  * @property int|null $planned_sequence
  * @property string|null $content
  * @property string|null $notes
@@ -40,7 +41,7 @@ use Illuminate\Support\Str;
  */
 #[Fillable([
     'reference', 'created_by', 'departure_room_id', 'arrival_room_id',
-    'expected_delivery_at', 'status', 'planned_sequence', 'content',
+    'expected_delivery_at', 'status', 'is_critical', 'planned_sequence', 'content',
     'notes', 'dt_salle_id_depart', 'dt_salle_id_arrivee',
     'cancelled_by', 'cancellation_reason', 'cancelled_at', 'delivered_at',
 ])]
@@ -62,6 +63,7 @@ class Order extends Model
     {
         return [
             'status' => OrderStatus::class,
+            'is_critical' => 'boolean',
             'expected_delivery_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'delivered_at' => 'datetime',

@@ -28,6 +28,7 @@ class OrderImport implements ToModel, WithHeadingRow, WithValidation
             'content' => $row['contenu'] ?? null,
             'notes' => $row['notes'] ?? null,
             'status' => OrderStatus::Pending,
+            'is_critical' => ($row['critique'] ?? 0) == 1,
         ]);
     }
 

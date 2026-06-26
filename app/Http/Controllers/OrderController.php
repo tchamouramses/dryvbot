@@ -71,6 +71,7 @@ class OrderController extends Controller
 
         $data['created_by'] = $request->user()->id;
         $data['content'] = implode(', ', $medicationNames);
+        $data['is_critical'] = (bool) ($data['is_critical'] ?? false);
         unset($data['medication_ids']);
 
         $order = Order::create($data);
@@ -116,7 +117,7 @@ class OrderController extends Controller
             'process' => 'orders.initializePlanning',
         ]);
 
-        return back()->with('success', 'Planification initialisée. Le lot est figé jusqu\'à la fin de ses commandes.');
+        return back()->with('success', 'Planification initialisée. Les commissions critiques sont exécutées en premier, puis les non critiques.');
     }
 
     public function show(Order $order): Response

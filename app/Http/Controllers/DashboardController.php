@@ -28,6 +28,8 @@ class DashboardController extends Controller
     {
         $stats = [
             'pending' => Order::where('status', OrderStatus::Pending)->count(),
+            'pending_critical' => Order::where('status', OrderStatus::Pending)->where('is_critical', true)->count(),
+            'pending_non_critical' => Order::where('status', OrderStatus::Pending)->where('is_critical', false)->count(),
             'in_transit' => Order::where('status', OrderStatus::InTransit)->count(),
             'delivered_today' => Order::where('status', OrderStatus::Delivered)
                 ->whereDate('delivered_at', today())
@@ -42,6 +44,13 @@ class DashboardController extends Controller
             ->latest()
             ->first();
 
+        $queuedPlans = DeliveryPlan::query()
+            ->where('status', 'queued')
+            ->with('currentRoom')
+            ->orderByDesc('is_critical')
+            ->oldest('id')
+            ->get();
+
         $recentOrders = Order::with(['departureRoom', 'arrivalRoom', 'creator'])
             ->latest()
             ->limit(10)
@@ -50,6 +59,7 @@ class DashboardController extends Controller
         return Inertia::render('manager/dashboard', [
             'stats' => $stats,
             'activePlan' => $activePlan,
+            'queuedPlans' => $queuedPlans,
             'recentOrders' => $recentOrders,
         ]);
     }
@@ -58,10 +68,31 @@ class DashboardController extends Controller
     {
         $stats = [
             'pending' => Order::where('created_by', $userId)->where('status', OrderStatus::Pending)->count(),
+            'pending_critical' => Order::where('created_by', $userId)
+                ->where('status', OrderStatus::Pending)
+                ->where('is_critical', true)
+                ->count(),
+            'pending_non_critical' => Order::where('created_by', $userId)
+                ->where('status', OrderStatus::Pending)
+                ->where('is_critical', false)
+                ->count(),
             'in_transit' => Order::where('created_by', $userId)->where('status', OrderStatus::InTransit)->count(),
             'delivered' => Order::where('created_by', $userId)->where('status', OrderStatus::Delivered)->count(),
             'cancelled' => Order::where('created_by', $userId)->where('status', OrderStatus::Cancelled)->count(),
         ];
+
+        $activePlan = DeliveryPlan::query()
+            ->where('status', 'active')
+            ->with('currentRoom')
+            ->latest('id')
+            ->first();
+
+        $queuedPlans = DeliveryPlan::query()
+            ->where('status', 'queued')
+            ->with('currentRoom')
+            ->orderByDesc('is_critical')
+            ->oldest('id')
+            ->get();
 
         $myOrders = Order::with(['departureRoom', 'arrivalRoom'])
             ->where('created_by', $userId)
@@ -74,8 +105,9 @@ class DashboardController extends Controller
         return Inertia::render('pharmacy/dashboard', [
             'stats' => $stats,
             'myOrders' => $myOrders,
+            'activePlan' => $activePlan,
+            'queuedPlans' => $queuedPlans,
             'rooms' => $rooms,
         ]);
     }
 }
-

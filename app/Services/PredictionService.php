@@ -17,7 +17,7 @@ class PredictionService
      * Get the predicted delivery time (in minutes) between two rooms.
      * Falls back to a default heuristic if the prediction service is unavailable.
      */
-    public function predict(string $roomDepartureCode, string $roomArrivalCode, string $departureTime): int
+    public function predict(string $roomDepartureCode, string $roomArrivalCode, string $departureTime): float
     {
         try {
             $response = Http::timeout(3)->post("{$this->baseUrl}/predict", [
@@ -35,7 +35,7 @@ class PredictionService
                 $predictedDurationSeconds = $response->json('predicted_duration_s');
 
                 if (is_numeric($predictedDurationSeconds) && (float) $predictedDurationSeconds > 0) {
-                    return max(1, (int) ceil(((float) $predictedDurationSeconds) / 60));
+                    return max(1, round((float) $predictedDurationSeconds / 60, 2)); // Convert to minutes and round to 2 decimal places
                 }
             }
         } catch (\Throwable $e) {

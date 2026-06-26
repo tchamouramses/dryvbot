@@ -10,18 +10,20 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property int|null $current_room_id
- * @property string $status
+ * @property 'queued'|'active'|'completed' $status
+ * @property bool $is_critical
  * @property array<int> $sequence
  * @property array<mixed>|null $estimated_times
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['current_room_id', 'status', 'sequence', 'estimated_times'])]
+#[Fillable(['current_room_id', 'status', 'is_critical', 'sequence', 'estimated_times'])]
 class DeliveryPlan extends Model
 {
     protected function casts(): array
     {
         return [
+            'is_critical' => 'boolean',
             'sequence' => 'array',
             'estimated_times' => 'array',
         ];

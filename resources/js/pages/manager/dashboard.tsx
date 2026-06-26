@@ -1,5 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import { Activity, CheckCircle, Clock, Package, XCircle } from 'lucide-react';
+import { Activity, AlertTriangle, CheckCircle, Clock, Package, XCircle } from 'lucide-react';
 import { Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 import { OrderStatusBadge } from '@/components/order-status-badge';
 import { useEchoChannel } from '@/hooks/use-echo';
@@ -9,6 +9,8 @@ import type { DeliveryPlan, Order, PageProps } from '@/types';
 
 type Stats = {
     pending: number;
+    pending_critical: number;
+    pending_non_critical: number;
     in_transit: number;
     delivered_today: number;
     cancelled_today: number;
@@ -17,22 +19,23 @@ type Stats = {
 type Props = PageProps & {
     stats: Stats;
     activePlan: DeliveryPlan | null;
+    queuedPlans: DeliveryPlan[];
     recentOrders: Order[];
 };
 
 const COLORS = ['#f59e0b', '#3b82f6', '#22c55e', '#ef4444'];
 
-export default function ManagerDashboard({ stats: initialStats, activePlan: initialPlan, recentOrders: initialOrders }: Props) {
+export default function ManagerDashboard({ stats: initialStats, activePlan: initialPlan, queuedPlans, recentOrders: initialOrders }: Props) {
     useOrderNotifications();
 
     // Listen for plan updates
     useEchoChannel<{ plan: DeliveryPlan }>('delivery-plan', 'DeliveryPlanUpdated', () => {
-        router.reload({ only: ['activePlan'] });
+        router.reload({ only: ['activePlan', 'queuedPlans'] });
     });
 
     // Refresh order list when status changes
     useEchoChannel<{ order: Order }>('orders', 'OrderStatusUpdated', () => {
-        router.reload({ only: ['stats', 'recentOrders', 'activePlan'] });
+        router.reload({ only: ['stats', 'recentOrders', 'activePlan', 'queuedPlans'] });
     });
 
     const pieData = [
@@ -52,8 +55,10 @@ export default function ManagerDashboard({ stats: initialStats, activePlan: init
                 </div>
 
                 {/* Stats Cards */}
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
                     <StatCard icon={<Clock className="text-yellow-500" />} label="En attente" value={initialStats.pending} color="yellow" />
+                    <StatCard icon={<AlertTriangle className="text-red-500" />} label="En attente critiques" value={initialStats.pending_critical} color="red" />
+                    <StatCard icon={<Package className="text-slate-500" />} label="En attente standards" value={initialStats.pending_non_critical} color="slate" />
                     <StatCard icon={<Activity className="text-blue-500" />} label="En transit" value={initialStats.in_transit} color="blue" />
                     <StatCard icon={<CheckCircle className="text-green-500" />} label="Livrées aujourd'hui" value={initialStats.delivered_today} color="green" />
                     <StatCard icon={<XCircle className="text-red-500" />} label="Annulées aujourd'hui" value={initialStats.cancelled_today} color="red" />
@@ -81,6 +86,11 @@ export default function ManagerDashboard({ stats: initialStats, activePlan: init
                     {/* Active Delivery Plan */}
                     <div className="rounded-xl border border-sidebar-border/70 bg-white p-4 dark:bg-sidebar dark:border-sidebar-border">
                         <h2 className="mb-4 text-sm font-semibold text-gray-700 dark:text-gray-300">Plan de livraison actif</h2>
+                        {initialPlan && (
+                            <p className="mb-3 text-xs text-muted-foreground">
+                                Priorité: {initialPlan.is_critical ? 'Critique' : 'Standard'}
+                            </p>
+                        )}
                         {initialPlan && initialPlan.sequence.length > 0 ? (
                             <ol className="space-y-2">
                                 {initialPlan.sequence.map((orderId, i) => {
@@ -106,6 +116,20 @@ export default function ManagerDashboard({ stats: initialStats, activePlan: init
                                 <Package className="mr-2 h-5 w-5" /> Aucune livraison planifiée
                             </div>
                         )}
+
+                        {queuedPlans.length > 0 && (
+                            <div className="mt-4 border-t pt-3">
+                                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Plans en attente</h3>
+                                <ul className="space-y-1 text-sm">
+                                    {queuedPlans.map((plan) => (
+                                        <li key={plan.id} className="flex items-center justify-between">
+                                            <span>Plan #{plan.id} ({plan.is_critical ? 'Critique' : 'Standard'})</span>
+                                            <span className="text-xs text-muted-foreground">{plan.sequence.length} commissions</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -122,6 +146,7 @@ export default function ManagerDashboard({ stats: initialStats, activePlan: init
                                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Départ → Arrivée</th>
                                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Livraison prévue</th>
                                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Statut</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Priorité</th>
                                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">DT départ</th>
                                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">DT arrivée</th>
                                 </tr>
@@ -129,7 +154,7 @@ export default function ManagerDashboard({ stats: initialStats, activePlan: init
                             <tbody className="divide-y divide-gray-100 dark:divide-sidebar-border/50">
                                 {initialOrders.length === 0 ? (
                                     <tr>
-                                        <td colSpan={6} className="px-4 py-8 text-center text-gray-400">Aucune commission</td>
+                                        <td colSpan={7} className="px-4 py-8 text-center text-gray-400">Aucune commission</td>
                                     </tr>
                                 ) : initialOrders.map(order => (
                                     <tr key={order.id} className="hover:bg-gray-50 dark:hover:bg-sidebar-accent/20">
@@ -142,6 +167,9 @@ export default function ManagerDashboard({ stats: initialStats, activePlan: init
                                         </td>
                                         <td className="px-4 py-3">
                                             <OrderStatusBadge status={order.status} />
+                                        </td>
+                                        <td className="px-4 py-3 text-xs text-gray-500">
+                                            {order.is_critical ? 'Critique' : 'Standard'}
                                         </td>
                                         <td className="px-4 py-3 text-xs text-gray-500">
                                             {order.dt_date_depart ? new Date(order.dt_date_depart).toLocaleString('fr-FR') : '—'}

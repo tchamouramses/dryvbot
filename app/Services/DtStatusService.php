@@ -125,19 +125,13 @@ class DtStatusService
                 $phase === self::PLAN_PHASE_RETURNING_TO_START
                 && $this->isStartRoomCode($targetRoom, $startRoom)
             ) {
-                $this->planner->completePlan($activePlan, $startRoom);
-                $this->forgetPlanPhase($activePlan);
-
-                return [];
+                return $this->completePlanAndActivateNext($activePlan, $startRoom, $source);
             }
         }
 
         if (! $this->planner->hasRemainingOrders($activePlan)) {
             if ($state === 'arrived' && $this->isStartRoomCode($targetRoom, $startRoom)) {
-                $this->planner->completePlan($activePlan, $startRoom);
-                $this->forgetPlanPhase($activePlan);
-
-                return [];
+                return $this->completePlanAndActivateNext($activePlan, $startRoom, $source);
             }
 
             $this->setPlanPhase($activePlan, self::PLAN_PHASE_RETURNING_TO_START);
@@ -224,6 +218,43 @@ class DtStatusService
             'arrival_room' => $nextOrder->arrivalRoom->code,
             'state' => $state,
             'target_room' => $targetRoom,
+            'source' => $source,
+        ]);
+
+        return [[
+            'type' => 'room_command',
+            'room' => $nextOrder->arrivalRoom->code,
+        ]];
+    }
+
+    /**
+     * @return array<int, array{type: string, room: string}>
+     */
+    private function completePlanAndActivateNext(DeliveryPlan $activePlan, Room $startRoom, string $source): array
+    {
+        $this->planner->completePlan($activePlan, $startRoom);
+        $this->forgetPlanPhase($activePlan);
+
+        $nextPlan = $this->planner->activateNextQueuedPlan($startRoom);
+
+        if ($nextPlan === null) {
+            return [];
+        }
+
+        $nextOrder = $this->planner->findNextPendingOrderFromRoom($nextPlan, $startRoom);
+
+        if ($nextOrder === null || $nextOrder->arrivalRoom?->code === null) {
+            return [];
+        }
+
+        $this->markOrderInTransit($nextOrder);
+        $this->setPlanPhase($nextPlan, self::PLAN_PHASE_DELIVERING);
+
+        \Log::info('DT batch plan: activating queued plan', [
+            'plan_id' => $nextPlan->id,
+            'is_critical' => $nextPlan->is_critical,
+            'order_id' => $nextOrder->id,
+            'arrival_room' => $nextOrder->arrivalRoom->code,
             'source' => $source,
         ]);
 
@@ -405,6 +436,10 @@ class DtStatusService
         $phase = Cache::get($this->planPhaseCacheKey($plan));
 
         if (! is_string($phase) || trim($phase) === '') {
+            return self::PLAN_PHASE_AWAITING_START;
+        }
+
+        if (! in_array($phase, [self::PLAN_PHASE_AWAITING_START, self::PLAN_PHASE_DELIVERING, self::PLAN_PHASE_RETURNING_TO_START], true)) {
             return self::PLAN_PHASE_AWAITING_START;
         }
 

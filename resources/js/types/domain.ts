@@ -20,6 +20,7 @@ export type Order = {
     arrival_room_id: number;
     expected_delivery_at: string;
     status: OrderStatus;
+    is_critical: boolean;
     planned_sequence: number | null;
     content: string | null;
     attachment_path: string | null;
@@ -53,7 +54,8 @@ export type Order = {
 export type DeliveryPlan = {
     id: number;
     current_room_id: number | null;
-    status: 'active' | 'completed';
+    status: 'queued' | 'active' | 'completed';
+    is_critical: boolean;
     sequence: number[];
     estimated_times: Record<string, {
         sequence: number;

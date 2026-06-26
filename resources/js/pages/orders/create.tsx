@@ -16,6 +16,7 @@ type Props = PageProps & {
 type OrderFormData = {
     arrival_room_id: string;
     expected_delivery_at: string;
+    is_critical: boolean;
     medication_ids: number[];
     notes: string;
 };
@@ -26,6 +27,7 @@ export default function OrderCreate({ rooms, medications }: Props) {
     const { data, setData, post, processing, errors, reset } = useForm<OrderFormData>({
         arrival_room_id: '',
         expected_delivery_at: '',
+        is_critical: false,
         medication_ids: [],
         notes: '',
     });
@@ -97,6 +99,16 @@ export default function OrderCreate({ rooms, medications }: Props) {
                                     <p className="text-sm text-destructive">{errors.expected_delivery_at}</p>
                                 )}
                             </div>
+
+                            <label className="flex items-center gap-2 rounded-md border p-3 text-sm">
+                                <input
+                                    type="checkbox"
+                                    checked={data.is_critical}
+                                    onChange={(e) => setData('is_critical', e.target.checked)}
+                                    className="h-4 w-4"
+                                />
+                                <span className="font-medium">Commission critique</span>
+                            </label>
 
                             <div className="space-y-2">
                                 <Label>

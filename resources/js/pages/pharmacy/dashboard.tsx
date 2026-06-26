@@ -1,15 +1,17 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { CheckCircle, Clock, Package, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle, Clock, Package, XCircle } from 'lucide-react';
 import { OrderStatusBadge } from '@/components/order-status-badge';
 import { useOrderNotifications } from '@/hooks/use-order-notifications';
 import { useEchoChannel } from '@/hooks/use-echo';
 import { dashboard } from '@/routes';
-import type { Order, PageProps, Room } from '@/types';
+import type { DeliveryPlan, Order, PageProps, Room } from '@/types';
 
 type Stats = {
     pending: number;
+    pending_critical: number;
+    pending_non_critical: number;
     in_transit: number;
     delivered: number;
     cancelled: number;
@@ -18,20 +20,22 @@ type Stats = {
 type Props = PageProps & {
     stats: Stats;
     myOrders: Order[];
+    activePlan: DeliveryPlan | null;
+    queuedPlans: DeliveryPlan[];
     rooms: Room[];
 };
 
-export default function PharmacyDashboard({ stats: initialStats, myOrders: initialOrders }: Props) {
+export default function PharmacyDashboard({ stats: initialStats, myOrders: initialOrders, activePlan, queuedPlans }: Props) {
     const [orders] = useState(initialOrders);
 
     useOrderNotifications();
 
     useEchoChannel<{ order: Order }>('orders', 'OrderStatusUpdated', () => {
-        router.reload({ only: ['stats', 'myOrders'] });
+        router.reload({ only: ['stats', 'myOrders', 'activePlan', 'queuedPlans'] });
     });
 
     useEchoChannel<{ order: Order }>('orders', 'OrderCreated', () => {
-        router.reload({ only: ['stats', 'myOrders'] });
+        router.reload({ only: ['stats', 'myOrders', 'activePlan', 'queuedPlans'] });
     });
 
     const chartData = [
@@ -55,9 +59,23 @@ export default function PharmacyDashboard({ stats: initialStats, myOrders: initi
                 {/* Stats Cards */}
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <StatCard icon={<Clock className="text-yellow-500" />} label="En attente" value={initialStats.pending} />
+                    <StatCard icon={<AlertTriangle className="text-red-500" />} label="En attente critiques" value={initialStats.pending_critical} />
+                    <StatCard icon={<Package className="text-slate-500" />} label="En attente standards" value={initialStats.pending_non_critical} />
                     <StatCard icon={<Package className="text-blue-500" />} label="En transit" value={initialStats.in_transit} />
                     <StatCard icon={<CheckCircle className="text-green-500" />} label="Livrées" value={initialStats.delivered} />
                     <StatCard icon={<XCircle className="text-red-500" />} label="Annulées" value={initialStats.cancelled} />
+                </div>
+
+                <div className="rounded-xl border border-sidebar-border/70 bg-white p-4 dark:bg-sidebar dark:border-sidebar-border">
+                    <h2 className="mb-3 text-sm font-semibold text-gray-700 dark:text-gray-300">Etat de la planification</h2>
+                    <div className="space-y-2 text-sm">
+                        <p>
+                            Plan actif: {activePlan ? `#${activePlan.id} (${activePlan.is_critical ? 'Critique' : 'Standard'})` : 'Aucun'}
+                        </p>
+                        <p>
+                            Plans en attente: {queuedPlans.length}
+                        </p>
+                    </div>
                 </div>
 
                 {/* Chart */}
@@ -90,13 +108,14 @@ export default function PharmacyDashboard({ stats: initialStats, myOrders: initi
                                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Départ → Arrivée</th>
                                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Livraison prévue</th>
                                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Statut</th>
+                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Priorité</th>
                                     <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Séquence</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100 dark:divide-sidebar-border/50">
                                 {orders.length === 0 ? (
                                     <tr>
-                                        <td colSpan={5} className="px-4 py-8 text-center text-gray-400">
+                                        <td colSpan={6} className="px-4 py-8 text-center text-gray-400">
                                             Aucune commission.
                                         </td>
                                     </tr>
@@ -111,6 +130,9 @@ export default function PharmacyDashboard({ stats: initialStats, myOrders: initi
                                         </td>
                                         <td className="px-4 py-3">
                                             <OrderStatusBadge status={order.status} />
+                                        </td>
+                                        <td className="px-4 py-3 text-xs text-gray-500">
+                                            {order.is_critical ? 'Critique' : 'Standard'}
                                         </td>
                                         <td className="px-4 py-3 text-center">
                                             {order.planned_sequence ? (

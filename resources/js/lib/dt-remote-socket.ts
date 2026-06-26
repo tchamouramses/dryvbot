@@ -5,11 +5,16 @@ type DtRemoteMessage = {
 
 const DEFAULT_RECONNECT_DELAY_MS = 1500;
 const MAX_RECONNECT_DELAY_MS = 10000;
+const START_ROOM_CODE = 'salle_reception';
+const DELIVERY_SOUND_URL = '/notification/sound.mp3';
 
 let socket: WebSocket | null = null;
 let hasStarted = false;
 let reconnectAttempts = 0;
 let reconnectTimer: number | null = null;
+let notificationAudio: HTMLAudioElement | null = null;
+let lastPlayedDeliveryTarget: string | null = null;
+let lastPlayedAt = 0;
 
 function getRemoteSocketUrl(): string {
     return (import.meta.env.VITE_DT_REMOTE_SOCKET_URL ?? '').trim();
@@ -36,6 +41,58 @@ function sendJson(payload: Record<string, unknown>): void {
     socket.send(JSON.stringify(payload));
 }
 
+function getNotificationAudio(): HTMLAudioElement {
+    if (notificationAudio === null) {
+        notificationAudio = new Audio(DELIVERY_SOUND_URL);
+        notificationAudio.preload = 'auto';
+    }
+
+    return notificationAudio;
+}
+
+function playDeliverySuccessSound(): void {
+    const audio = getNotificationAudio();
+
+    audio.currentTime = 0;
+
+    void audio.play().catch(() => {
+        console.warn('[DT-REMOTE] Unable to autoplay delivery notification sound');
+    });
+}
+
+function normalizeRoomCode(room: unknown): string {
+    if (typeof room !== 'string') {
+        return '';
+    }
+
+    return room.trim().toLowerCase().replaceAll('-', '_').replaceAll(' ', '_');
+}
+
+function handleDeliverySuccessNotification(payload: DtRemoteMessage): void {
+    const state = typeof payload.state === 'string' ? payload.state.toLowerCase() : '';
+
+    if (state !== 'arrived') {
+        return;
+    }
+
+    const target = normalizeRoomCode(payload.target);
+
+    if (target === '' || target === START_ROOM_CODE) {
+        return;
+    }
+
+    const now = Date.now();
+
+    // Prevent duplicate sounds for repeated arrived status messages.
+    if (lastPlayedDeliveryTarget === target && now - lastPlayedAt < 1200) {
+        return;
+    }
+
+    lastPlayedDeliveryTarget = target;
+    lastPlayedAt = now;
+    playDeliverySuccessSound();
+}
+
 function handleMessage(rawData: unknown): void {
     if (typeof rawData !== 'string') {
         return;
@@ -44,7 +101,6 @@ function handleMessage(rawData: unknown): void {
     try {
         const payload = JSON.parse(rawData) as DtRemoteMessage;
         console.log(payload);
-        
 
         window.dispatchEvent(
             new CustomEvent<DtRemoteMessage>('dt:remote-message', {
@@ -53,6 +109,7 @@ function handleMessage(rawData: unknown): void {
         );
 
         if (payload.type === 'status') {
+            handleDeliverySuccessNotification(payload);
             console.debug('[DT-REMOTE] status:', payload);
         }
     } catch {
