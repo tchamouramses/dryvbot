@@ -98,35 +98,23 @@ class OrderController extends Controller
             return back()->with('error', 'Aucune commande en attente dans la fenêtre de 15 minutes autour de maintenant.');
         }
 
-        $pharmacyRoom = $this->planner->getPharmacyRoom();
+        $startRoom = $this->planner->getStartRoom();
 
-        if ($pharmacyRoom === null) {
-            return back()->with('error', 'Salle pharmacie introuvable (code: salle_pharmacie).');
+        if ($startRoom === null) {
+            return back()->with('error', 'Salle de depart introuvable (code: salle_reception).');
         }
 
-        $lastStatusPayload = Cache::get('dt:last_status_payload');
-        $robotIsIdle = is_array($lastStatusPayload)
-            && strtolower((string) ($lastStatusPayload['state'] ?? '')) === 'idle';
+        $this->dtOutboundQueue->push([
+            'type' => 'room_command',
+            'room' => $startRoom->code,
+        ]);
 
-        if ($robotIsIdle) {
-            $this->dtOutboundQueue->push([
-                'type' => 'room_command',
-                'room' => $pharmacyRoom->code,
-            ]);
-
-            \Log::info('Batch initialization queued immediate pharmacy command', [
-                'plan_id' => $plan->id,
-                'room' => $pharmacyRoom->code,
-                'last_status' => $lastStatusPayload,
-                'process' => 'orders.initializePlanning',
-            ]);
-        } else {
-            \Log::info('Batch initialization waiting for idle status to queue pharmacy command', [
-                'plan_id' => $plan->id,
-                'last_status' => $lastStatusPayload,
-                'process' => 'orders.initializePlanning',
-            ]);
-        }
+        \Log::info('Batch initialization queued immediate start-room command', [
+            'plan_id' => $plan->id,
+            'room' => $startRoom->code,
+            'last_status' => Cache::get('dt:last_status_payload'),
+            'process' => 'orders.initializePlanning',
+        ]);
 
         return back()->with('success', 'Planification initialisée. Le lot est figé jusqu\'à la fin de ses commandes.');
     }

@@ -24,11 +24,15 @@ class PredictionService
             $response = Http::timeout(3)->post("{$this->baseUrl}/predict", [
                 'room_departure_id' => $roomDepartureCode,
                 'room_arrival_id' => $roomArrivalCode,
-                'departure_time' => $departureTime 
+                'departure_time' => $departureTime,
             ]);
 
             if ($response->successful()) {
-                return (int) $response->json('predicted_duration_s', 5);
+                $predictedDurationSeconds = $response->json('predicted_duration_s');
+
+                if (is_numeric($predictedDurationSeconds) && (float) $predictedDurationSeconds > 0) {
+                    return max(1, (int) ceil(((float) $predictedDurationSeconds) / 60));
+                }
             }
         } catch (\Throwable $e) {
             Log::warning('Prediction service unavailable, using fallback', ['error' => $e->getMessage()]);

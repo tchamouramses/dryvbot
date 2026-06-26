@@ -14,7 +14,7 @@ it('dispatches first order only after arriving to pharmacy in active batch', fun
     Http::fake(['*' => Http::response(['predicted_minutes' => 5], 200)]);
 
     $creator = User::factory()->create();
-    $departure = Room::factory()->create(['code' => DeliveryPlannerService::PHARMACY_ROOM_CODE]);
+    $departure = Room::factory()->create(['code' => DeliveryPlannerService::START_ROOM_CODE]);
     $arrivalOne = Room::factory()->create(['code' => 'salle_101']);
 
     $firstOrder = Order::factory()->create([
@@ -36,7 +36,7 @@ it('dispatches first order only after arriving to pharmacy in active batch', fun
     $messages = app(DtStatusService::class)->handleStatusEvent([
         'type' => 'status',
         'state' => 'arrived',
-        'target' => DeliveryPlannerService::PHARMACY_ROOM_CODE,
+        'target' => DeliveryPlannerService::START_ROOM_CODE,
         'robot_position' => ['x' => -8.09, 'y' => -6.60, 'z' => 0.0],
         'position_error_m' => 0.023,
         'duration_s' => 14.2,
@@ -51,7 +51,7 @@ it('dispatches first order only after arriving to pharmacy in active batch', fun
 
 it('queues pharmacy command when robot is idle outside pharmacy during awaiting phase', function () {
     $creator = User::factory()->create();
-    $departure = Room::factory()->create(['code' => DeliveryPlannerService::PHARMACY_ROOM_CODE]);
+    $departure = Room::factory()->create(['code' => DeliveryPlannerService::START_ROOM_CODE]);
     $arrival = Room::factory()->create(['code' => 'salle_110']);
 
     $order = Order::factory()->create([
@@ -80,7 +80,7 @@ it('queues pharmacy command when robot is idle outside pharmacy during awaiting 
     ]);
 
     expect($messages)->toBe([
-        ['type' => 'room_command', 'room' => DeliveryPlannerService::PHARMACY_ROOM_CODE],
+        ['type' => 'room_command', 'room' => DeliveryPlannerService::START_ROOM_CODE],
     ]);
 
     expect($order->fresh()->status)->toBe(OrderStatus::Pending);
@@ -90,7 +90,7 @@ it('dispatches first order when robot is idle at pharmacy during awaiting phase'
     Http::fake(['*' => Http::response(['predicted_minutes' => 5], 200)]);
 
     $creator = User::factory()->create();
-    $departure = Room::factory()->create(['code' => DeliveryPlannerService::PHARMACY_ROOM_CODE]);
+    $departure = Room::factory()->create(['code' => DeliveryPlannerService::START_ROOM_CODE]);
     $arrival = Room::factory()->create(['code' => 'salle_120']);
 
     $order = Order::factory()->create([
@@ -112,7 +112,7 @@ it('dispatches first order when robot is idle at pharmacy during awaiting phase'
     $messages = app(DtStatusService::class)->handleStatusEvent([
         'type' => 'status',
         'state' => 'idle',
-        'target' => DeliveryPlannerService::PHARMACY_ROOM_CODE,
+        'target' => DeliveryPlannerService::START_ROOM_CODE,
         'robot_position' => ['x' => 0.0, 'y' => 0.0, 'z' => 0.0],
         'position_error_m' => 0.0,
         'duration_s' => 0.0,
@@ -131,7 +131,7 @@ it('dispatches nearest next order and finally returns robot to pharmacy', functi
     Http::fake(['*' => Http::response(['predicted_minutes' => 5], 200)]);
 
     $creator = User::factory()->create();
-    $departure = Room::factory()->create(['code' => DeliveryPlannerService::PHARMACY_ROOM_CODE]);
+    $departure = Room::factory()->create(['code' => DeliveryPlannerService::START_ROOM_CODE]);
     $arrivalOne = Room::factory()->create(['code' => 'salle_201']);
     $arrivalTwo = Room::factory()->create(['code' => 'salle_202']);
 
@@ -184,7 +184,7 @@ it('dispatches nearest next order and finally returns robot to pharmacy', functi
     ]);
 
     expect($messagesAfterSecondArrival)->toBe([
-        ['type' => 'room_command', 'room' => DeliveryPlannerService::PHARMACY_ROOM_CODE],
+        ['type' => 'room_command', 'room' => DeliveryPlannerService::START_ROOM_CODE],
     ]);
 
     expect($secondOrder->fresh()->status)->toBe(OrderStatus::Delivered);
@@ -192,7 +192,7 @@ it('dispatches nearest next order and finally returns robot to pharmacy', functi
     $messagesAtPharmacy = app(DtStatusService::class)->handleStatusEvent([
         'type' => 'status',
         'state' => 'arrived',
-        'target' => DeliveryPlannerService::PHARMACY_ROOM_CODE,
+        'target' => DeliveryPlannerService::START_ROOM_CODE,
         'robot_position' => ['x' => 0.0, 'y' => 0.0, 'z' => 0.0],
         'position_error_m' => 0.0,
         'duration_s' => 0.0,

@@ -1,7 +1,6 @@
 import { Head, router } from '@inertiajs/react';
-import { useState } from 'react';
-import { Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 import { Activity, CheckCircle, Clock, Package, XCircle } from 'lucide-react';
+import { Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 import { OrderStatusBadge } from '@/components/order-status-badge';
 import { useEchoChannel } from '@/hooks/use-echo';
 import { useOrderNotifications } from '@/hooks/use-order-notifications';
@@ -24,27 +23,23 @@ type Props = PageProps & {
 const COLORS = ['#f59e0b', '#3b82f6', '#22c55e', '#ef4444'];
 
 export default function ManagerDashboard({ stats: initialStats, activePlan: initialPlan, recentOrders: initialOrders }: Props) {
-    const [stats, setStats] = useState(initialStats);
-    const [activePlan, setActivePlan] = useState(initialPlan);
-    const [recentOrders, setRecentOrders] = useState(initialOrders);
-
     useOrderNotifications();
 
     // Listen for plan updates
-    useEchoChannel<{ plan: DeliveryPlan }>('delivery-plan', 'DeliveryPlanUpdated', ({ plan }) => {
-        setActivePlan(plan);
+    useEchoChannel<{ plan: DeliveryPlan }>('delivery-plan', 'DeliveryPlanUpdated', () => {
+        router.reload({ only: ['activePlan'] });
     });
 
     // Refresh order list when status changes
     useEchoChannel<{ order: Order }>('orders', 'OrderStatusUpdated', () => {
-        router.reload({ only: ['stats', 'recentOrders'] });
+        router.reload({ only: ['stats', 'recentOrders', 'activePlan'] });
     });
 
     const pieData = [
-        { name: 'En attente', value: stats.pending },
-        { name: 'En transit', value: stats.in_transit },
-        { name: 'Livrées aujourd\'hui', value: stats.delivered_today },
-        { name: 'Annulées aujourd\'hui', value: stats.cancelled_today },
+        { name: 'En attente', value: initialStats.pending },
+        { name: 'En transit', value: initialStats.in_transit },
+        { name: 'Livrées aujourd\'hui', value: initialStats.delivered_today },
+        { name: 'Annulées aujourd\'hui', value: initialStats.cancelled_today },
     ].filter(d => d.value > 0);
 
     return (
@@ -58,10 +53,10 @@ export default function ManagerDashboard({ stats: initialStats, activePlan: init
 
                 {/* Stats Cards */}
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                    <StatCard icon={<Clock className="text-yellow-500" />} label="En attente" value={stats.pending} color="yellow" />
-                    <StatCard icon={<Activity className="text-blue-500" />} label="En transit" value={stats.in_transit} color="blue" />
-                    <StatCard icon={<CheckCircle className="text-green-500" />} label="Livrées aujourd'hui" value={stats.delivered_today} color="green" />
-                    <StatCard icon={<XCircle className="text-red-500" />} label="Annulées aujourd'hui" value={stats.cancelled_today} color="red" />
+                    <StatCard icon={<Clock className="text-yellow-500" />} label="En attente" value={initialStats.pending} color="yellow" />
+                    <StatCard icon={<Activity className="text-blue-500" />} label="En transit" value={initialStats.in_transit} color="blue" />
+                    <StatCard icon={<CheckCircle className="text-green-500" />} label="Livrées aujourd'hui" value={initialStats.delivered_today} color="green" />
+                    <StatCard icon={<XCircle className="text-red-500" />} label="Annulées aujourd'hui" value={initialStats.cancelled_today} color="red" />
                 </div>
 
                 <div className="grid gap-6 lg:grid-cols-2">
@@ -86,10 +81,11 @@ export default function ManagerDashboard({ stats: initialStats, activePlan: init
                     {/* Active Delivery Plan */}
                     <div className="rounded-xl border border-sidebar-border/70 bg-white p-4 dark:bg-sidebar dark:border-sidebar-border">
                         <h2 className="mb-4 text-sm font-semibold text-gray-700 dark:text-gray-300">Plan de livraison actif</h2>
-                        {activePlan && activePlan.sequence.length > 0 ? (
+                        {initialPlan && initialPlan.sequence.length > 0 ? (
                             <ol className="space-y-2">
-                                {activePlan.sequence.map((orderId, i) => {
-                                    const estimated = activePlan.estimated_times?.[String(orderId)];
+                                {initialPlan.sequence.map((orderId, i) => {
+                                    const estimated = initialPlan.estimated_times?.[String(orderId)];
+
                                     return (
                                         <li key={orderId} className="flex items-center gap-3 text-sm">
                                             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
@@ -131,11 +127,11 @@ export default function ManagerDashboard({ stats: initialStats, activePlan: init
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100 dark:divide-sidebar-border/50">
-                                {recentOrders.length === 0 ? (
+                                {initialOrders.length === 0 ? (
                                     <tr>
                                         <td colSpan={6} className="px-4 py-8 text-center text-gray-400">Aucune commission</td>
                                     </tr>
-                                ) : recentOrders.map(order => (
+                                ) : initialOrders.map(order => (
                                     <tr key={order.id} className="hover:bg-gray-50 dark:hover:bg-sidebar-accent/20">
                                         <td className="px-4 py-3 font-mono text-xs">{order.reference}</td>
                                         <td className="px-4 py-3">

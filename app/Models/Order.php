@@ -53,7 +53,7 @@ class Order extends Model
     {
         static::creating(function (Order $order): void {
             if (empty($order->reference)) {
-                $order->reference = 'ORD-' . strtoupper(Str::random(8));
+                $order->reference = 'ORD-'.strtoupper(Str::random(8));
             }
         });
     }
@@ -67,6 +67,10 @@ class Order extends Model
             'delivered_at' => 'datetime',
         ];
     }
+
+    protected $with = [
+        'departureRoom', 'arrivalRoom',
+    ];
 
     /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo

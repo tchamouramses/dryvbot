@@ -17,11 +17,11 @@ class DtStatusService
         private readonly DtTaskQueueService $taskQueue,
     ) {}
 
-    private const PLAN_PHASE_AWAITING_PHARMACY = 'awaiting_pharmacy';
+    private const PLAN_PHASE_AWAITING_START = 'awaiting_start';
 
     private const PLAN_PHASE_DELIVERING = 'delivering';
 
-    private const PLAN_PHASE_RETURNING_TO_PHARMACY = 'returning_to_pharmacy';
+    private const PLAN_PHASE_RETURNING_TO_START = 'returning_to_start';
 
     /**
      * @param  array<string, mixed>  $payload
@@ -83,9 +83,9 @@ class DtStatusService
      */
     private function handleStatusForActiveBatchPlan(DeliveryPlan $activePlan, string $state, ?string $targetRoom, string $source): array
     {
-        $pharmacyRoom = $this->planner->getPharmacyRoom();
+        $startRoom = $this->planner->getStartRoom();
 
-        if ($pharmacyRoom === null) {
+        if ($startRoom === null) {
             return [];
         }
 
@@ -122,10 +122,10 @@ class DtStatusService
                 $this->markOrderDelivered($currentOrder);
                 $activePlan = $activePlan->fresh() ?? $activePlan;
             } elseif (
-                $phase === self::PLAN_PHASE_RETURNING_TO_PHARMACY
-                && $this->isPharmacyCode($targetRoom, $pharmacyRoom)
+                $phase === self::PLAN_PHASE_RETURNING_TO_START
+                && $this->isStartRoomCode($targetRoom, $startRoom)
             ) {
-                $this->planner->completePlan($activePlan, $pharmacyRoom);
+                $this->planner->completePlan($activePlan, $startRoom);
                 $this->forgetPlanPhase($activePlan);
 
                 return [];
@@ -133,18 +133,18 @@ class DtStatusService
         }
 
         if (! $this->planner->hasRemainingOrders($activePlan)) {
-            if ($state === 'arrived' && $this->isPharmacyCode($targetRoom, $pharmacyRoom)) {
-                $this->planner->completePlan($activePlan, $pharmacyRoom);
+            if ($state === 'arrived' && $this->isStartRoomCode($targetRoom, $startRoom)) {
+                $this->planner->completePlan($activePlan, $startRoom);
                 $this->forgetPlanPhase($activePlan);
 
                 return [];
             }
 
-            $this->setPlanPhase($activePlan, self::PLAN_PHASE_RETURNING_TO_PHARMACY);
+            $this->setPlanPhase($activePlan, self::PLAN_PHASE_RETURNING_TO_START);
 
             return [[
                 'type' => 'room_command',
-                'room' => $pharmacyRoom->code,
+                'room' => $startRoom->code,
             ]];
         }
 
@@ -152,9 +152,9 @@ class DtStatusService
             return [];
         }
 
-        if ($phase === self::PLAN_PHASE_AWAITING_PHARMACY) {
-            if ($state === 'idle' && ! $this->isPharmacyCode($targetRoom, $pharmacyRoom)) {
-                \Log::info('DT batch plan: sending robot to pharmacy', [
+        if ($phase === self::PLAN_PHASE_AWAITING_START) {
+            if ($state === 'idle' && ! $this->isStartRoomCode($targetRoom, $startRoom)) {
+                \Log::info('DT batch plan: sending robot to start room', [
                     'plan_id' => $activePlan->id,
                     'state' => $state,
                     'target_room' => $targetRoom,
@@ -163,15 +163,15 @@ class DtStatusService
 
                 return [[
                     'type' => 'room_command',
-                    'room' => $pharmacyRoom->code,
+                    'room' => $startRoom->code,
                 ]];
             }
 
             if (
-                ($state === 'arrived' && $this->isPharmacyCode($targetRoom, $pharmacyRoom))
-                || ($state === 'idle' && $this->isPharmacyCode($targetRoom, $pharmacyRoom))
+                ($state === 'arrived' && $this->isStartRoomCode($targetRoom, $startRoom))
+                || ($state === 'idle' && $this->isStartRoomCode($targetRoom, $startRoom))
             ) {
-                $nextOrder = $this->planner->findNextPendingOrderFromRoom($activePlan, $pharmacyRoom);
+                $nextOrder = $this->planner->findNextPendingOrderFromRoom($activePlan, $startRoom);
 
                 if ($nextOrder === null || $nextOrder->arrivalRoom?->code === null) {
                     return [];
@@ -180,7 +180,7 @@ class DtStatusService
                 $this->markOrderInTransit($nextOrder);
                 $this->setPlanPhase($activePlan, self::PLAN_PHASE_DELIVERING);
 
-                \Log::info('DT batch plan: dispatching first order from pharmacy', [
+                \Log::info('DT batch plan: dispatching first order from start room', [
                     'plan_id' => $activePlan->id,
                     'order_id' => $nextOrder->id,
                     'departure_room_id' => $nextOrder->departure_room_id,
@@ -197,7 +197,7 @@ class DtStatusService
             return [];
         }
 
-        $currentRoom = $this->resolveCurrentRoom($targetRoom, $pharmacyRoom);
+        $currentRoom = $this->resolveCurrentRoom($targetRoom, $startRoom);
 
         if ($currentRoom === null) {
             return [];
@@ -206,11 +206,11 @@ class DtStatusService
         $nextOrder = $this->planner->findNextPendingOrderFromRoom($activePlan, $currentRoom);
 
         if ($nextOrder === null || $nextOrder->arrivalRoom?->code === null) {
-            $this->setPlanPhase($activePlan, self::PLAN_PHASE_RETURNING_TO_PHARMACY);
+            $this->setPlanPhase($activePlan, self::PLAN_PHASE_RETURNING_TO_START);
 
             return [[
                 'type' => 'room_command',
-                'room' => $pharmacyRoom->code,
+                'room' => $startRoom->code,
             ]];
         }
 
@@ -380,24 +380,24 @@ class DtStatusService
         return $inTransitOrder;
     }
 
-    private function resolveCurrentRoom(?string $targetRoom, Room $pharmacyRoom): ?Room
+    private function resolveCurrentRoom(?string $targetRoom, Room $startRoom): ?Room
     {
         if ($targetRoom === null || trim($targetRoom) === '') {
-            return $pharmacyRoom;
+            return $startRoom;
         }
 
         $room = Room::query()->where('code', $targetRoom)->first();
 
-        return $room ?? $pharmacyRoom;
+        return $room ?? $startRoom;
     }
 
-    private function isPharmacyCode(?string $roomCode, Room $pharmacyRoom): bool
+    private function isStartRoomCode(?string $roomCode, Room $startRoom): bool
     {
         if ($roomCode === null || trim($roomCode) === '') {
             return false;
         }
 
-        return $this->normalizeRoomCode($roomCode) === $this->normalizeRoomCode($pharmacyRoom->code);
+        return $this->normalizeRoomCode($roomCode) === $this->normalizeRoomCode($startRoom->code);
     }
 
     private function getPlanPhase(DeliveryPlan $plan): string
@@ -405,7 +405,7 @@ class DtStatusService
         $phase = Cache::get($this->planPhaseCacheKey($plan));
 
         if (! is_string($phase) || trim($phase) === '') {
-            return self::PLAN_PHASE_AWAITING_PHARMACY;
+            return self::PLAN_PHASE_AWAITING_START;
         }
 
         return $phase;

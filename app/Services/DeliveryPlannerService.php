@@ -18,7 +18,7 @@ class DeliveryPlannerService
         private readonly DtTaskQueueService $dtTaskQueue,
     ) {}
 
-    public const PHARMACY_ROOM_CODE = 'salle_102';
+    public const START_ROOM_CODE = 'salle_reception';
 
     public const BATCH_WINDOW_MINUTES = 15;
 
@@ -30,10 +30,10 @@ class DeliveryPlannerService
             ->first();
     }
 
-    public function getPharmacyRoom(): ?Room
+    public function getStartRoom(): ?Room
     {
         return Room::query()
-            ->where('code', self::PHARMACY_ROOM_CODE)
+            ->where('code', self::START_ROOM_CODE)
             ->first();
     }
 
@@ -77,9 +77,9 @@ class DeliveryPlannerService
             $this->completePlan($activePlan, null);
         }
 
-        $pharmacyRoom = $this->getPharmacyRoom();
+        $startRoom = $this->getStartRoom();
 
-        if ($pharmacyRoom === null) {
+        if ($startRoom === null) {
             return null;
         }
 
@@ -90,7 +90,7 @@ class DeliveryPlannerService
         /** @var Collection<int, Order> $pendingOrders */
         $pendingOrders = Order::query()
             ->where('status', OrderStatus::Pending->value)
-            ->whereBetween('expected_delivery_at', [$from, $to])
+            //->whereBetween('expected_delivery_at', [$from, $to])
             ->with(['departureRoom', 'arrivalRoom'])
             ->orderBy('expected_delivery_at')
             ->get();
@@ -99,22 +99,22 @@ class DeliveryPlannerService
             return null;
         }
 
-        $sequence = $this->computeSequence($pendingOrders, $pharmacyRoom);
+        $sequence = $this->computeSequence($pendingOrders, $startRoom);
 
         if ($sequence === []) {
             return null;
         }
 
-        $estimatedTimes = $this->computeEstimatedTimesFromRoom($sequence, $pendingOrders, $pharmacyRoom);
+        $estimatedTimes = $this->computeEstimatedTimesFromRoom($sequence, $pendingOrders, $startRoom);
 
         $plan = DeliveryPlan::query()->create([
-            'current_room_id' => $pharmacyRoom->id,
+            'current_room_id' => $startRoom->id,
             'status' => 'active',
             'sequence' => $sequence,
             'estimated_times' => $estimatedTimes,
         ]);
 
-        $this->syncOrderSequence($sequence, $pendingOrders, $pharmacyRoom);
+        $this->syncOrderSequence($sequence, $pendingOrders, $startRoom);
 
         DeliveryPlanUpdated::dispatch($plan->fresh());
         $this->dtTaskQueue->refreshFromActivePlan();
@@ -284,11 +284,11 @@ class DeliveryPlannerService
             $bestOrderId = null;
             $bestTime = PHP_INT_MAX;
 
-            $localStarRoom = Room::query()->find($currentRoomId);
+            $localStartRoom = Room::query()->find($currentRoomId);
             foreach ($remaining as $order) {
 
                 $predicted = $this->predictionService->predict(
-                    (string) $localStarRoom->code,
+                    (string) $localStartRoom->code,
                     (string) $order->arrivalRoom?->code,
                     $order->expected_delivery_at
                 );
@@ -323,14 +323,14 @@ class DeliveryPlannerService
         $currentRoomId = $startRoom->id;
 
         foreach ($sequence as $position => $orderId) {
-            $localStarRoom = Room::query()->find($currentRoomId);
+            $localStartRoom = Room::query()->find($currentRoomId);
             $order = $orders->firstWhere('id', $orderId);
             if ($order === null) {
                 continue;
             }
 
             $predictedMinutes = $this->predictionService->predict(
-                (string) $localStarRoom->code,
+                (string) $localStartRoom->code,
                 (string) $order->arrivalRoom?->code,
                 $order->expected_delivery_at
             );
@@ -338,7 +338,7 @@ class DeliveryPlannerService
             $times[(string) $orderId] = [
                 'sequence' => $position + 1,
                 'predicted_minutes' => $predictedMinutes,
-                'departure_room' => $localStarRoom?->name,
+                'departure_room' => $localStartRoom?->name,
                 'arrival_room' => $order->arrivalRoom?->name,
                 'expected_delivery_at' => $order->expected_delivery_at,
             ];

@@ -2,13 +2,23 @@ import { toast } from 'sonner';
 import { useEchoChannel } from '@/hooks/use-echo';
 import type { Order } from '@/types';
 
+type RoomPayload = { name?: string } | string | null | undefined;
+
+function roomLabel(room: RoomPayload): string {
+    if (typeof room === 'string') {
+        return room;
+    }
+
+    return room?.name ?? '—';
+}
+
 /**
  * Subscribe to real-time order updates and show toast notifications.
  */
 export function useOrderNotifications() {
     useEchoChannel<{ order: Order }>('orders', 'OrderCreated', ({ order }) => {
         toast.info(`Nouvelle commission ${order.reference}`, {
-            description: `${order.departure_room} → ${order.arrival_room}`,
+            description: `${roomLabel(order.departure_room)} → ${roomLabel(order.arrival_room)}`,
         });
     });
 

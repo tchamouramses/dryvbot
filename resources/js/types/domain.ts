@@ -45,6 +45,7 @@ export type Order = {
     // Relations
     departure_room?: Room;
     arrival_room?: Room;
+    arrivalRoom?: Room;
     creator?: { id: number; name: string; email: string };
     cancelled_by_user?: { id: number; name: string };
 };
