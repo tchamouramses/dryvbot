@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 
 class PredictionService
 {
@@ -27,6 +26,11 @@ class PredictionService
                 'departure_time' => $departureTime,
             ]);
 
+            \Log::info('Prediction service response', [
+                'status' => $response->status(),
+                'body' => $response->body(),
+            ]);
+
             if ($response->successful()) {
                 $predictedDurationSeconds = $response->json('predicted_duration_s');
 
@@ -35,7 +39,7 @@ class PredictionService
                 }
             }
         } catch (\Throwable $e) {
-            Log::warning('Prediction service unavailable, using fallback', ['error' => $e->getMessage()]);
+            \Log::warning('Prediction service unavailable, using fallback', ['error' => $e->getMessage()]);
         }
 
         return $this->fallbackPrediction($roomDepartureCode, $roomArrivalCode);
@@ -44,8 +48,8 @@ class PredictionService
     /**
      * Simple heuristic fallback: 5 minutes base + up to 10 minutes based on room IDs.
      */
-    private function fallbackPrediction(string $roomDepartureCode, string $roomArrivalCode): int
+    private function fallbackPrediction(string $roomDepartureCode, string $roomArrivalCode): float
     {
-        return 20;
+        return 1.5;
     }
 }

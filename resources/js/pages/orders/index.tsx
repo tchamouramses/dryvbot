@@ -257,7 +257,7 @@ export default function OrdersIndex({ orders: initialOrders, rooms, medications,
                                     accept=".pdf,image/*"
                                     onChange={handleOcrImport}
                                 />
-                                <Button
+                                {/* <Button
                                     type="button"
                                     variant="outline"
                                     disabled={ocrLoading}
@@ -265,7 +265,7 @@ export default function OrdersIndex({ orders: initialOrders, rooms, medications,
                                 >
                                     <FileScan className="mr-2 h-4 w-4" />
                                     {ocrLoading ? 'OCR...' : 'Import OCR'}
-                                </Button>
+                                </Button> */}
                             </>
                         )}
 
