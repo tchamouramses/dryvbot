@@ -95,7 +95,7 @@ class DeliveryPlannerService
         /** @var Collection<int, Order> $pendingOrders */
         $pendingOrders = Order::query()
             ->where('status', OrderStatus::Pending->value)
-            ->whereBetween('expected_delivery_at', [$from, $to])
+            //->whereBetween('expected_delivery_at', [$from, $to])
             ->with(['departureRoom', 'arrivalRoom'])
             ->orderByDesc('is_critical')
             ->orderBy('expected_delivery_at')

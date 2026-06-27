@@ -1,3 +1,5 @@
+import { toast } from "sonner";
+
 type DtRemoteMessage = {
     type?: string;
     [key: string]: unknown;
@@ -5,8 +7,9 @@ type DtRemoteMessage = {
 
 const DEFAULT_RECONNECT_DELAY_MS = 1500;
 const MAX_RECONNECT_DELAY_MS = 10000;
-const START_ROOM_CODE = 'salle_reception';
+const START_ROOM_CODE = 'salle_pharmacie';
 const DELIVERY_SOUND_URL = '/notification/sound.mp3';
+const DELIVERY_FAULT_SOUND_URL = '/notification/fault.mp3';
 
 let socket: WebSocket | null = null;
 let hasStarted = false;
@@ -50,6 +53,15 @@ function getNotificationAudio(): HTMLAudioElement {
     return notificationAudio;
 }
 
+function getNotificationFaultAudio(): HTMLAudioElement {
+    if (notificationAudio === null) {
+        notificationAudio = new Audio(DELIVERY_FAULT_SOUND_URL);
+        notificationAudio.preload = 'auto';
+    }
+
+    return notificationAudio;
+}
+
 function playDeliverySuccessSound(): void {
     const audio = getNotificationAudio();
 
@@ -57,6 +69,16 @@ function playDeliverySuccessSound(): void {
 
     void audio.play().catch(() => {
         console.warn('[DT-REMOTE] Unable to autoplay delivery notification sound');
+    });
+}
+
+function playDeliveryFaultSound(): void {
+    const audio = getNotificationFaultAudio();
+
+    audio.currentTime = 0;
+
+    void audio.play().catch(() => {
+        console.warn('[DT-REMOTE] Unable to autoplay delivery fault sound');
     });
 }
 
@@ -71,11 +93,21 @@ function normalizeRoomCode(room: unknown): string {
 function handleDeliverySuccessNotification(payload: DtRemoteMessage): void {
     const state = typeof payload.state === 'string' ? payload.state.toLowerCase() : '';
 
-    if (state !== 'arrived') {
+    const target = normalizeRoomCode(payload.target);
+    if (state === 'aborted') {
+        toast.error(`La livraison vers ${payload.target} a été interrompue`);
+        setTimeout(() => {
+            sendJson({ type: 'room_command', room: payload.target });
+        }, 3000);
+
+        playDeliveryFaultSound();
+        toast.info(`La livraison vers ${payload.target} va etre relancee dans 3 secondes`);
         return;
     }
 
-    const target = normalizeRoomCode(payload.target);
+    if (state !== 'arrived') {
+        return;
+    }
 
     if (target === '' || target === START_ROOM_CODE) {
         return;
@@ -134,7 +166,7 @@ function connect(): void {
         // Bootstrap queries expected by the remote DT server.
         sendJson({ type: 'list_rooms' });
         sendJson({ type: 'get_status' });
-        //sendJson({ type: 'room_command', room: 'salle_102' });
+        // sendJson({ type: 'room_command', room: 'salle_pharmacie' });
     });
 
     socket.addEventListener('message', (event: MessageEvent) => {

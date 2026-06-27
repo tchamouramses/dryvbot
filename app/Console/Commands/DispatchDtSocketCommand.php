@@ -34,13 +34,7 @@ class DispatchDtSocketCommand extends Command
             [$socket, $transport] = $this->connectToRemoteSocket($address, $connectTimeout, $readTimeout);
 
             if (! is_resource($socket)) {
-                Log::warning('Unable to connect to remote DT socket', [
-                    'address' => $address,
-                    'process' => 'dt:dispatch-remote-socket',
-                ]);
-
                 usleep($reconnectDelayMs * 1000);
-
                 continue;
             }
 
@@ -150,21 +144,7 @@ class DispatchDtSocketCommand extends Command
         $errorMessage = '';
         $socket = @stream_socket_client($endpoint, $errorNumber, $errorMessage, $connectTimeout);
 
-        \Log::info('Attempting to connect to remote WebSocket endpoint', [
-            'address' => $address,
-            'endpoint' => $endpoint,
-            'path' => $path,
-            'process' => 'dt:dispatch-remote-socket',
-        ]);
-
         if (! is_resource($socket)) {
-            Log::warning('Unable to connect to remote WebSocket endpoint', [
-                'address' => $address,
-                'endpoint' => $endpoint,
-                'error_number' => $errorNumber,
-                'error_message' => $errorMessage,
-                'process' => 'dt:dispatch-remote-socket',
-            ]);
 
             return [null, 'websocket'];
         }
@@ -433,8 +413,6 @@ class DispatchDtSocketCommand extends Command
         $type = $decoded['type'] ?? 'unknown';
 
         if ($type === 'status') {
-            Log::info('Remote robot status received', ['payload' => $decoded]);
-
             $messagesToPublish = $statusService->handleStatusEvent($decoded, 'dt:dispatch-remote-socket');
 
             foreach ($messagesToPublish as $message) {
