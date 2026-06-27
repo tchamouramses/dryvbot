@@ -18,7 +18,7 @@ class DeliveryPlannerService
         private readonly DtTaskQueueService $dtTaskQueue,
     ) {}
 
-    public const START_ROOM_CODE = 'salle_reception';
+    public const START_ROOM_CODE = 'salle_pharmacie';
 
     public const BATCH_WINDOW_MINUTES = 15;
 
@@ -95,7 +95,7 @@ class DeliveryPlannerService
         /** @var Collection<int, Order> $pendingOrders */
         $pendingOrders = Order::query()
             ->where('status', OrderStatus::Pending->value)
-            //->whereBetween('expected_delivery_at', [$from, $to])
+            ->whereBetween('expected_delivery_at', [$from, $to])
             ->with(['departureRoom', 'arrivalRoom'])
             ->orderByDesc('is_critical')
             ->orderBy('expected_delivery_at')

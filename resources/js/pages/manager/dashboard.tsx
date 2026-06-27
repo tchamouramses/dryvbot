@@ -38,6 +38,10 @@ export default function ManagerDashboard({ stats: initialStats, activePlan: init
         router.reload({ only: ['stats', 'recentOrders', 'activePlan', 'queuedPlans'] });
     });
 
+    useEchoChannel<{ order: Order }>('orders', 'OrderCreated', () => {
+        router.reload({ only: ['stats', 'recentOrders', 'activePlan', 'queuedPlans'] });
+    });
+
     const pieData = [
         { name: 'En attente', value: initialStats.pending },
         { name: 'En transit', value: initialStats.in_transit },

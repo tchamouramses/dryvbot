@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\Room;
 use App\Services\DeliveryPlannerService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -59,7 +60,7 @@ class DeliveryPlanController extends Controller
         ]);
     }
 
-    public function replan(Request $request): JsonResponse
+    public function replan(Request $request): JsonResponse|RedirectResponse
     {
         $roomId = $request->integer('current_room_id', 0);
         $activePlan = $this->planner->getActivePlan();
@@ -75,6 +76,10 @@ class DeliveryPlanController extends Controller
         }
 
         $plan = $this->planner->plan($currentRoom);
+
+        if ($request->header('X-Inertia')) {
+            return back(303)->with('success', 'Plan de livraison recalculé.');
+        }
 
         return response()->json(['plan' => $plan]);
     }

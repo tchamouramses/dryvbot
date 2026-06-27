@@ -23,6 +23,8 @@ class DtStatusService
 
     private const PLAN_PHASE_RETURNING_TO_START = 'returning_to_start';
 
+    private const NEXT_ORDER_DISPATCH_DELAY_MICROSECONDS = 2500000;
+
     /**
      * @param  array<string, mixed>  $payload
      * @return array<int, array{type: string, room: string}>
@@ -56,6 +58,7 @@ class DtStatusService
         if ($state === 'arrived' && $currentOrder !== null) {
             $this->markOrderDelivered($currentOrder);
             $this->taskQueue->markRoomAsCompleted($targetRoom ?? $currentOrder->arrivalRoom?->code);
+            $this->waitBeforeNextOrderDispatch();
         }
 
         if ($state === 'aborted' && $currentOrder !== null) {
@@ -171,6 +174,10 @@ class DtStatusService
                     return [];
                 }
 
+                if ($state === 'arrived') {
+                    $this->waitBeforeNextOrderDispatch();
+                }
+
                 $this->markOrderInTransit($nextOrder);
                 $this->setPlanPhase($activePlan, self::PLAN_PHASE_DELIVERING);
 
@@ -208,6 +215,10 @@ class DtStatusService
             ]];
         }
 
+        if ($state === 'arrived') {
+            $this->waitBeforeNextOrderDispatch();
+        }
+
         $this->markOrderInTransit($nextOrder);
         $this->setPlanPhase($activePlan, self::PLAN_PHASE_DELIVERING);
 
@@ -238,6 +249,10 @@ class DtStatusService
         $nextPlan = $this->planner->activateNextQueuedPlan($startRoom);
 
         if ($nextPlan === null) {
+            $nextPlan = $this->planner->initializeBatchPlan(now(), DeliveryPlannerService::BATCH_WINDOW_MINUTES);
+        }
+
+        if ($nextPlan === null) {
             return [];
         }
 
@@ -247,6 +262,7 @@ class DtStatusService
             return [];
         }
 
+        $this->waitBeforeNextOrderDispatch();
         $this->markOrderInTransit($nextOrder);
         $this->setPlanPhase($nextPlan, self::PLAN_PHASE_DELIVERING);
 
@@ -467,5 +483,10 @@ class DtStatusService
             ->trim()
             ->lower()
             ->replace([' ', '-'], '_');
+    }
+
+    private function waitBeforeNextOrderDispatch(): void
+    {
+        usleep(self::NEXT_ORDER_DISPATCH_DELAY_MICROSECONDS);
     }
 }

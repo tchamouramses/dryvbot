@@ -10,14 +10,6 @@ import { Card, CardContent } from '@/components/ui/card';
 import * as planRoute from '@/actions/App/Http/Controllers/DeliveryPlanController';
 import type { DeliveryPlan, Order, PageProps, Room } from '@/types';
 
-type DeliveryPlanPayload = {
-    plan: DeliveryPlan;
-};
-
-type OrderStatusPayload = {
-    order: Order;
-};
-
 type LegacyOrderRelations = {
     departure_room?: Room;
     arrival_room?: Room;
@@ -27,14 +19,6 @@ type DeliveryPlanWithCurrentRoom = DeliveryPlan & {
     current_room?: Room;
     currentRoom?: Room;
 };
-
-function isDeliveryPlanPayload(data: unknown): data is DeliveryPlanPayload {
-    return typeof data === 'object' && data !== null && 'plan' in data;
-}
-
-function isOrderStatusPayload(data: unknown): data is OrderStatusPayload {
-    return typeof data === 'object' && data !== null && 'order' in data;
-}
 
 function getCurrentRoom(plan: DeliveryPlan | null): Room | undefined {
     if (!plan) {
@@ -65,29 +49,25 @@ type Props = PageProps & {
 };
 
 export default function DeliveryPlanIndex({ plan: initialPlan, orders: initialOrders, queuedPlans }: Props) {
-    const [plan, setPlan] = useState(initialPlan);
-    const [orders, setOrders] = useState(initialOrders);
+    const [plan] = useState(initialPlan);
+    const [orders] = useState(initialOrders);
     const [replanning, setReplanning] = useState(false);
 
     useFlashToast();
 
     useEchoChannel('delivery-plan', {
-        DeliveryPlanUpdated: (data: unknown) => {
-            if (isDeliveryPlanPayload(data)) {
-                setPlan(data.plan);
-            }
-
-            router.reload({ only: ['orders', 'queuedPlans'] });
+        DeliveryPlanUpdated: () => {
+            router.reload({
+                only: ['plan', 'orders', 'queuedPlans'],
+            });
         },
     });
 
     useEchoChannel('orders', {
-        OrderStatusUpdated: (data: unknown) => {
-            if (!isOrderStatusPayload(data)) {
-                return;
-            }
-
-            setOrders((prev) => prev.map((o) => (o.id === data.order.id ? { ...o, ...data.order } : o)));
+        OrderStatusUpdated: () => {
+            router.reload({
+                only: ['plan', 'orders', 'queuedPlans'],
+            });
         },
     });
 

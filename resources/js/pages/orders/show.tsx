@@ -64,7 +64,7 @@ type Props = PageProps & {
 };
 
 export default function OrderShow({ order: initialOrder, auth }: Props) {
-    const [order, setOrder] = useState(initialOrder);
+    const order = initialOrder;
     const [showCancelForm, setShowCancelForm] = useState(false);
 
     useFlashToast();
@@ -74,13 +74,13 @@ export default function OrderShow({ order: initialOrder, auth }: Props) {
     // Live updates for this specific order
     useEchoChannel('orders', {
         OrderStatusUpdated: (data: unknown) => {
-            if (!isRealtimeOrderPayload(data)) {
+            if (!isRealtimeOrderPayload(data) || data.order.id !== order.id) {
                 return;
             }
 
-            if (data.order.id === order.id) {
-                setOrder((prev) => ({ ...prev, ...data.order }));
-            }
+            router.reload({
+                only: ['order'],
+            });
         },
         DtDataReceived: (data: unknown) => {
             if (!isDtDataPayload(data)) {
@@ -88,7 +88,9 @@ export default function OrderShow({ order: initialOrder, auth }: Props) {
             }
 
             if (data.order_id === order.id) {
-                setOrder((prev) => ({ ...prev, ...data }));
+                router.reload({
+                    only: ['order'],
+                });
             }
         },
     });

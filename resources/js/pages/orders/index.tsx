@@ -13,18 +13,10 @@ import { useEchoChannel } from '@/hooks/use-echo';
 import { useFlashToast } from '@/hooks/use-flash-toast';
 import type { Auth, Medication, Order, Room, PageProps, PaginatedData } from '@/types';
 
-type RealtimeOrderPayload = {
-    order: Order;
-};
-
 type LegacyOrderRelations = {
     departure_room?: Room;
     arrival_room?: Room;
 };
-
-function isRealtimeOrderPayload(data: unknown): data is RealtimeOrderPayload {
-    return typeof data === 'object' && data !== null && 'order' in data;
-}
 
 function getDepartureRoomName(order: Order): string {
     const legacyOrder = order as Order & LegacyOrderRelations;
@@ -58,7 +50,7 @@ type OrderFormData = {
 };
 
 export default function OrdersIndex({ orders: initialOrders, rooms, medications, filters, auth }: Props) {
-    const [orders, setOrders] = useState(initialOrders);
+    const [orders] = useState(initialOrders);
     const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [ocrLoading, setOcrLoading] = useState(false);
@@ -85,25 +77,15 @@ export default function OrdersIndex({ orders: initialOrders, rooms, medications,
 
     // Real-time updates: listen for new orders and status changes
     useEchoChannel('orders', {
-        OrderCreated: (data: unknown) => {
-            if (!isRealtimeOrderPayload(data)) {
-                return;
-            }
-
-            setOrders((prev) => ({
-                ...prev,
-                data: [data.order, ...prev.data].slice(0, prev.per_page),
-            }));
+        OrderCreated: () => {
+            router.reload({
+                only: ['orders'],
+            });
         },
-        OrderStatusUpdated: (data: unknown) => {
-            if (!isRealtimeOrderPayload(data)) {
-                return;
-            }
-
-            setOrders((prev) => ({
-                ...prev,
-                data: prev.data.map((o) => (o.id === data.order.id ? { ...o, ...data.order } : o)),
-            }));
+        OrderStatusUpdated: () => {
+            router.reload({
+                only: ['orders'],
+            });
         },
     });
 
@@ -163,7 +145,8 @@ export default function OrdersIndex({ orders: initialOrders, rooms, medications,
     }
 
     async function handleExcelImport(e: React.ChangeEvent<HTMLInputElement>) {
-        const file = e.target.files?.[0];
+        const input = e.currentTarget;
+        const file = input.files?.[0];
 
         if (!file) {
             return;
@@ -171,20 +154,30 @@ export default function OrdersIndex({ orders: initialOrders, rooms, medications,
 
         const formData = new FormData();
         formData.append('file', file);
+        const csrfToken = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content;
 
         const response = await fetch(ordersRoute.importExcel.url(), {
             method: 'POST',
             body: formData,
-            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
+            },
+            credentials: 'same-origin',
         });
 
         if (response.ok) {
-            router.reload({ only: ['orders'] });
+            await router.reload({
+                only: ['orders'],
+            });
         }
+
+        input.value = '';
     }
 
     async function handleOcrImport(e: React.ChangeEvent<HTMLInputElement>) {
-        const file = e.target.files?.[0];
+        const input = e.currentTarget;
+        const file = input.files?.[0];
 
         if (!file) {
             return;
@@ -207,6 +200,7 @@ export default function OrdersIndex({ orders: initialOrders, rooms, medications,
             }
         } finally {
             setOcrLoading(false);
+            input.value = '';
         }
     }
 
