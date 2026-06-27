@@ -1,19 +1,17 @@
 import { router } from '@inertiajs/react';
 import { useEffect } from 'react';
 import { toast } from 'sonner';
-import type { FlashToast } from '@/types/ui';
 
 export function useFlashToast(): void {
     useEffect(() => {
-        return router.on('flash', (event) => {
-            const flash = (event as CustomEvent).detail?.flash;
-            const data = flash?.toast as FlashToast | undefined;
+        return router.on('navigate', (event) => {
+            const flash = event.detail.page.props.flash as {
+                success?: string;
+                error?: string;
+            };
 
-            if (!data) {
-                return;
-            }
-
-            toast[data.type](data.message);
+            if (flash?.success) toast.success(flash.success);
+            if (flash?.error) toast.error(flash.error);
         });
     }, []);
 }

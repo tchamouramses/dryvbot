@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useEchoChannel } from '@/hooks/use-echo';
 import { useFlashToast } from '@/hooks/use-flash-toast';
 import type { Auth, Medication, Order, Room, PageProps, PaginatedData } from '@/types';
+import { toast } from 'sonner';
 
 type LegacyOrderRelations = {
     departure_room?: Room;
@@ -49,8 +50,7 @@ type OrderFormData = {
     notes: string;
 };
 
-export default function OrdersIndex({ orders: initialOrders, rooms, medications, filters, auth }: Props) {
-    const [orders] = useState(initialOrders);
+export default function OrdersIndex({ orders, rooms, medications, filters, auth }: Props) {
     const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [ocrLoading, setOcrLoading] = useState(false);
@@ -77,12 +77,14 @@ export default function OrdersIndex({ orders: initialOrders, rooms, medications,
 
     // Real-time updates: listen for new orders and status changes
     useEchoChannel('orders', {
-        OrderCreated: () => {
+        OrderCreated: (evt: any) => {
+            toast.success(`Nouvelle commission créée: ${evt.order.reference}`);
             router.reload({
                 only: ['orders'],
             });
         },
-        OrderStatusUpdated: () => {
+        OrderStatusUpdated: (evt: any) => {
+            toast.success(`Statut de la commission mise à jour: ${evt.order.reference}`);
             router.reload({
                 only: ['orders'],
             });

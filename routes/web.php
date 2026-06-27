@@ -10,7 +10,9 @@ use Illuminate\Support\Facades\Route;
 Route::post('/api/dt/webhook', [DtWebhookController::class, 'receive'])
     ->name('dt.webhook');
 
-Route::inertia('/', 'welcome')->name('home');
+Route::get('/', function () {
+    return redirect()->route('dashboard');
+})->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
